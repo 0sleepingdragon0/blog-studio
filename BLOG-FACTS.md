@@ -1,0 +1,153 @@
+# BLOG-FACTS —— 博客仓库事实清单
+
+写 blog-studio 时照着这份来，别重新摸索。**下面每一条都是这台机上实测的**（跑过命令、读过文件），不是推断。实测日期 2026-11-03。
+
+> **工具不许缓存 commit sha，这份文档里出现的 sha 也只是某一次观测的快照，别当现状读。** 实测：2026-11-03 记录 ECS 下线的那二十分钟里，`main` 被整体改写过——我先后看到并记下的 4 个 sha 全部失效：`bca0e82 → d18e626`、`ce017e4 → 282d523`、`6849866 → b581d74`，ECS 那次提交从 `36be93c` 变成 `b2884a3`。提交信息一字未改、sha 全变了，说明是 rebase / amend 而不是新增提交。任何"记住上次的 sha"都会在下一步对不上，工具的每次读写都要现拿 HEAD。
+
+---
+
+## 1. 路径
+
+| 东西 | 位置 |
+|---|---|
+| 仓库根 | `D:\服务器测试\blog`（git repo，分支 `main`） |
+| 文章 | `src/content/posts/` — 平铺 `.md`，**目前 3 篇**：`hello-world.md`、`how-this-blog-works.md`、`how-to-write-and-publish.md`。不是 `目录/index.md` 那种结构 |
+| 固定页 | `src/content/spec/` — 4 个：`about.md`、`about-open-source.md`、`guestbook.md`、`friends.mdx`。schema 是 `z.object({})`（不校验），但实测 **4 个文件都写了 `title:`**（`关于` / `开源` / `友链` / `留言板`）——"schema 不管"不等于"可以丢" |
+| 隔离目录 | `src/content/posts/_quarantine/`（Astro 不构建下划线开头的目录）。当前不存在 |
+| 配图 | `public/assets/images/wallpaper/` — 3 个 webp。文章里 `image` 写的是 **`/` 开头的 public 路径**，如 `/assets/images/wallpaper/darknight-rain.webp` |
+| 另两处图片 | `public/images/`、`src/assets/images/`（后者参与构建，前者原样拷贝） |
+| 配置 | `src/config/` — 28 项：26 个 `.ts`（其中 `index.ts` 只是汇总导出，真正可改的是 25 个）+ `FooterConfig.html` + `README.md` |
+| 脚本 | `scripts/` — 11 个文件（`probe-friends.test.ts` 是测试） |
+| 构建产物 | `dist/` **存在但已经过期**：实测 `dist/index.html` 是 2026-11-02 21:32，而 `src/content/posts/how-this-blog-works.md` 在 2026-11-03 00:05 被改写过，新描述在 `dist/` 里 grep 不到。所以"dist 在不在"完全不能当作"dist 可用"的证据 |
+
+内容集合定义在 `src/content.config.ts`：`glob({ pattern: "**/*.{md,mdx}", base: "./src/content/posts" })`。
+
+---
+
+## 2. 文章 frontmatter：schema 有 25 个字段
+
+这是 §"上游编辑器会丢字段" 的事实基础，抄自 `src/content.config.ts:4-28` 和它的 `PostData` 类型。
+
+| 键 | 类型 | schema 默认 | 归属 |
+|---|---|---|---|
+| `title` | string | 必填 | 用户 |
+| `published` | date | 必填 | 用户 |
+| `updated` | date? | 无 | 用户（可自动填当天） |
+| `draft` | bool | `false` | 用户 |
+| `description` | string | `""` | 用户 |
+| `aiSummary` | string | `""` | 用户 |
+| `aiPolished` | bool | `true` | 用户 ← **上游编辑器会丢** |
+| `image` | string | `""` | 用户（从 `/assets/images/**` 选） |
+| `imageColor` | string | `""` | 用户 ← **上游编辑器会丢**；`hello-world.md` 手调成 `#1b2340` |
+| `tags` | string[] | `[]` | 用户 |
+| `category` | string \| null | `""` | 用户 |
+| `lang` | string | `""` | 用户 |
+| `pinned` | bool | `false` | 用户 |
+| `pinnedOrder` | number? | 无 | 用户 ← **上游编辑器会丢** |
+| `author` | string | `""` | 用户 |
+| `sourceLink` | string | `""` | 用户 |
+| `licenseName` | string | `""` | 用户 |
+| `licenseUrl` | string | `""` | 用户 |
+| `comment` | bool | `true` | 用户（当前故意全 `false`，Waline 没开） |
+| `password` | string | `""` | 用户 |
+| `passwordHint` | string | `""` | 用户 |
+| `prevTitle` `prevSlug` `nextTitle` `nextSlug` | string | `""` | **构建内部**，源码注释写着 `For internal use`，工具绝不显示也绝不覆写 |
+
+现存文章实际只写 15 个键（`hello-world.md` 是 `title, published, description, aiPolished, image, imageColor, tags, category, draft, lang, pinned, author, licenseName, licenseUrl, comment`）。**"没写"不等于"可以删"** —— 缺的走默认值，删掉已写的是改行为。
+
+---
+
+## 3. 构建与部署（这条链必须逐步跑）
+
+完整链，全部在 `D:\服务器测试\blog` 下执行：
+
+```
+node scripts/generate-icons.js
+./node_modules/.bin/tsx scripts/generate-lqips.ts
+./node_modules/.bin/tsx scripts/generate-friend-avatar-colors.ts
+./node_modules/.bin/astro build          ← 实测约 15 s
+./node_modules/.bin/tsx scripts/subset-fonts.ts
+./node_modules/.bin/pagefind --site dist
+./node_modules/.bin/wrangler pages deploy dist --project-name darknight
+```
+
+推送后如果改了内容，再跑：
+
+```
+node scripts/indexnow.mjs                ← 实测可用，20 条 URL，返回 202/200
+```
+
+### 三个别踩的
+
+- **`pnpm build` 跑不通**。`build` 脚本中段有个裸 `pnpm friend-colors`，这台机 pnpm 不在 PATH，报 GBK 乱码的"不是内部或外部命令"，而且是在 icons / LQIP 已经跑完**之后**才炸。用 `corepack pnpm` 也一样炸，因为脚本里写的是裸 `pnpm`。
+- **`pnpm type-check` 在干净树上就是红的**：`src/config/backgroundWallpaper.ts` 里 3 个既存的 `TS9010`（`--isolatedDeclarations` 要显式标注）。不是你改坏的。要确认自己的改动，用 `git diff --name-only`。
+- **改 `public/` 里单个文件时别全套重建**。拷进 `dist/` 再 `wrangler pages deploy dist --project-name darknight` 即可，wrangler 会报 `Uploaded 1 files (359 already uploaded)`。前提：`dist/` 是当前 HEAD 构建的 **且** `git status --porcelain` 为空。
+  **怎么知道前一条成立**：不能靠 `dist/` 存在、也不能只靠 mtime（见 §1 那个过期例子）。做法是每次构建完，由工具往 `dist/.blog-studio-build.json` 写 `{ head, builtAt }`，用之前跟当前 HEAD 比。这文件在 `dist/` 里，会被上传到 Pages——一个几百字节的 json，无所谓；嫌脏就在 `public/` 加 `.gitignore` 式排除，但 Pages 没有 ignore，所以接受它上传。没有这个标记文件的 `dist/`（比如手工 `astro build` 出来的）一律当过期处理，走完整构建。
+
+---
+
+## 4. 线上环境
+
+| 项 | 值 |
+|---|---|
+| 唯一渠道 | Cloudflare Pages，项目名 `darknight` |
+| 生产 URL | `https://darknight-alp.pages.dev`（wrangler 加了账号后缀，**不是** `darknight.pages.dev`） |
+| 域名 | `https://darknight.website` + `https://www.darknight.website`，两个都是独立绑定的自定义域名（Free 计划没泛域名证书） |
+| 文章 URL | `/posts/<slug>/` |
+| `site_url` | `https://darknight.website`（驱动 canonical / og / sitemap / RSS；在 `*.pages.dev` 预览时 canonical 指向真域名是**正确行为**） |
+| sitemap | `https://darknight.website/sitemap-index.xml` |
+| IndexNow 密钥 | `public/e7e867362039a34862ad033c571f2beb.txt`（文件名去掉扩展必须等于文件内容；不是机密，公开是协议要求） |
+| Bing 验证 | `public/BingSiteAuth.xml` |
+| ~~阿里云 ECS~~ | **2026-11-03 已下线，不再维护**。仓库里的 `deploy/` 目录（`nginx-blog.conf`、`post-receive`）已删除，实测现在不存在；但 `server` 这个 git remote **仍留在配置里**（指向已下线主机（地址已抹除），实测还在），已经是死的——别碰、别提、别"顺手恢复" |
+
+---
+
+## 5. scripts/ 逐个脚本状态
+
+| 脚本 | 外部依赖 | 现在能跑吗 |
+|---|---|---|
+| `generate-icons.js` | 无 | 能，构建链里跑过 |
+| `generate-lqips.ts` | tsx | 能 |
+| `generate-friend-avatar-colors.ts` | tsx | 能 |
+| `subset-fonts.ts` | tsx | 能 |
+| `indexnow.mjs` | 无（用内置 fetch） | 能，实测返回 202 然后 200 |
+| `post-studio.js` | 无，只用 `node:http` / `fs` / `path` | 能启动，**但会丢字段，见 §6** |
+| `new-post.js` | 无 | 能，但只写 8 个键的极简 frontmatter（`title/published/description/image/tags/category/draft/lang`），比 schema 少一大截 |
+| `probe-friends.ts` / `.test.ts` | tsx | 未测 |
+| `generate-footer-orbit-assets.ts` | tsx | 未测 |
+| `quarantine-bad-posts.mjs` | **`gray-matter`** | **跑不了。** 实测 `node scripts/quarantine-bad-posts.mjs` → `ERR_MODULE_NOT_FOUND`。`gray-matter` 既不在 `package.json` 也不在 `node_modules`（都查过）。它死在 import，所以没有副作用 |
+
+`quarantine-bad-posts.mjs` 有**两个**毛病：除了上面那个，注释（第 3 行）说移到 `src/content/posts/_quarantine/`，常量（第 12 行）却写 `src/content/_quarantine`。blog-studio 按注释那条实现。
+
+---
+
+## 6. 上游 Post Studio 的丢字段问题（实测）
+
+`scripts/post-studio.js:451-473` 的 `buildPost()` 从一份写死的键列表重新拼 frontmatter，只覆盖 17 个键（25 个字段 = 17 覆盖 + 4 漏掉 + 4 构建内部）。`imageColor` / `aiSummary` / `aiPolished` / `pinnedOrder` 这四个 `grep -c` 全是 0。
+
+后果：用它编辑 `hello-world.md` 存一次，那四个字段静默消失，界面无异常，只有 `git diff` 看得见。
+
+这就是自己写的原因。
+
+---
+
+## 7. 这台机的环境事实
+
+| 项 | 值 |
+|---|---|
+| Node | `v24.21.0`，在 PATH 上（内置 fetch / `node:` 前缀模块都能用） |
+| pnpm | **不在 PATH**。要用的话 `corepack pnpm …` |
+| python | 不在 PATH |
+| `code` CLI | **在 PATH**：`/d/Microsoft VS Code/bin/code` —— "在编辑器里打开文件"这个逃生口直接能用 |
+| 平台 | win32，Git Bash。工作区路径含中文（`D:\服务器测试`），`spawn` 必须 `shell:false` + 参数数组 |
+| 上游编辑器端口 | 4323。blog-studio 用 **4324** |
+| `astro dev` | 4321 |
+
+---
+
+## 8. 内容红线（工具的行为要配合这些）
+
+- 所有写进仓库的文字必须是用户自己的。风格可以学 `rainzt.cn`，**内容不许搬**。装饰性素材要可商用的占位图。
+- 内部标识符用 `darknight` 前缀，不用 `rainzt`。仓库里那 20 条 `rainzt.cn` 链接是主题署名，必须留着。
+- **故意不开**：Waline 评论、Umami 统计。工具别提供勾选它们的入口，也别"顺手"给文章把 `comment` 填成 `true`。
+- 图片路径一律 `/assets/images/...`（public 树），写成 `src/assets/...` 是不对的。
