@@ -1,0 +1,25 @@
+/* base：reset / 变量 / 字体。改主题色只动这里。 */
+:root {
+	color-scheme: dark;
+	--bg: #12161d;
+	--bg-2: #171d26;
+	--panel: #1c2431;
+	--panel-2: #212b3a;
+	--line: #2c3a4f;
+	--line-soft: #242f3e;
+	--ink: #e6ecf5;
+	--muted: #8b9bb4;
+	--faint: #61728c;
+	--accent: #4ea1ff;
+	--ok: #3ecf8e;
+	--warn: #e8b33c;
+	--danger: #ff6b6b;
+	--mono: ui-monospace, "Cascadia Code", Consolas, "Noto Sans Mono", monospace;
+}
+* { box-sizing: border-box; }
+body {
+	margin: 0;
+	background: var(--bg);
+	color: var(--ink);
+	font: 400 15px/1.6 "Segoe UI", system-ui, "Noto Sans SC", "Microsoft YaHei", sans-serif;
+}

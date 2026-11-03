@@ -1,0 +1,61 @@
+/* layout：页头 / 整体网格 / 面板骨架。 */
+header {
+	position: sticky;
+	top: 0;
+	z-index: 20;
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	padding: 12px 18px;
+	background: rgba(18, 22, 29, 0.92);
+	backdrop-filter: blur(6px);
+	border-bottom: 1px solid var(--line);
+}
+header h1 { font-size: 17px; margin: 0; letter-spacing: 0.02em; white-space: nowrap; }
+header .meta { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; color: var(--muted); font-size: 12.5px; }
+header .meta b { color: var(--ink); font-weight: 600; }
+.sha { font-family: var(--mono); }
+.pill {
+	border: 1px solid var(--line);
+	border-radius: 999px;
+	padding: 2px 10px;
+	font-size: 12px;
+	color: var(--muted);
+}
+.pill.dirty { border-color: var(--warn); color: var(--warn); }
+.pill.clean { border-color: var(--ok); color: var(--ok); }
+.spacer { margin-left: auto; }
+
+.shell {
+	display: grid;
+	grid-template-columns: 300px minmax(0, 1fr) 400px;
+	gap: 14px;
+	padding: 14px;
+	align-items: start;
+}
+@media (max-width: 1280px) {
+	.shell { grid-template-columns: 260px minmax(0, 1fr); }
+	.ops { grid-column: 1 / -1; }
+}
+.card {
+	background: var(--panel);
+	border: 1px solid var(--line);
+	border-radius: 10px;
+	overflow: hidden;
+}
+.card + .card { margin-top: 14px; }
+.card > h2 {
+	margin: 0;
+	padding: 11px 14px;
+	font-size: 13px;
+	font-weight: 600;
+	letter-spacing: 0.04em;
+	color: var(--muted);
+	text-transform: uppercase;
+	border-bottom: 1px solid var(--line-soft);
+	background: var(--bg-2);
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+.card > .body { padding: 12px 14px; }

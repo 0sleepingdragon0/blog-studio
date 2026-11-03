@@ -5,6 +5,7 @@ import fs from "node:fs";
 import { BLOG_ROOT, POSTS_DIR, HOST, PORT, WEB_DIR } from "./config.mjs";
 import { sendJson } from "./http/respond.mjs";
 import { createApp } from "./http/server.mjs";
+import { serveStatic } from "./http/static.mjs";
 import { FIELDS } from "./posts/schema.mjs";
 import * as postsService from "./posts/service.mjs";
 import { GET as postsGET, POST as postsPOST } from "./posts/routes.mjs";
@@ -53,7 +54,12 @@ export async function preflight() {
 
 export async function start() {
 	await preflight();
-	const app = createApp({ GET, POST, serveIndex });
+	const app = createApp({
+		GET,
+		POST,
+		serveIndex,
+		staticHandler: (req, res, pathname) => serveStatic(res, pathname),
+	});
 	app.listen(PORT, HOST, async () => {
 		const head = await gitHead().catch(() => "(拿不到 HEAD)");
 		console.log(`blog-studio  http://${HOST}:${PORT}`);
