@@ -117,6 +117,16 @@
 
 ---
 
+## I. 博客音乐管理
+
+**做什么**：在界面里管理博客的音乐——维护本地播放列表（曲目名/艺术家/音频文件/封面/歌词）、上传音频文件，必要时切换 Meting API 接网易云歌单。现状是播放器配置齐了但内容为零：`src/config/musicConfig.ts` 是 `mode: "local"` + 空 `playlist`，导航栏入口关着（注释写"本站未准备音乐素材"）。
+
+**要动什么**：和 D/E 同一档——要编辑 `musicConfig.ts` 这个 TS 配置（手术刀 codec，round-trip 键检查照跑），外加音频文件管理（上传进 `public/assets/music/`，体积比图片大一个量级，要考虑大小上限）。Meting 那条路只是改几个字符串键，便宜；本地列表是主体。侧边栏/导航栏的开关在 `sidebarConfig.ts` 和 `musicConfig.ts` 的 `showInNavbar`，别只开一处。
+
+**什么时候值得动手**：真的想往博客放音乐的时候。先想清楚音频版权和体积——一首 3 分钟的 mp3 就是几 MB，Pages 免费档的带宽不是无限的。
+
+---
+
 ## 每条落在哪个目录
 
 这是 2026-11 目录重构时定下的归属表（约定，不建空文件）。加功能前先对表，别让两个域互相 import。
@@ -132,6 +142,7 @@
 | F 数据面板 | 新 `src/stats/`，历史写 `blog-studio/history/deploy.json` | 不进博客仓库 |
 | G 搜索引擎补齐 | 扩 `src/deploy/` 的 indexnow + 新 `src/search/` | |
 | H 上游主题更新 | **不做成 GUI**，做成检查清单脚本 | 明确不占结构 |
+| I 博客音乐管理 | 新 `src/music/`，`musicConfig.ts` 手术刀 codec（复用 D/E 的套路） | 音频进 `public/assets/music/`，注意体积上限 |
 
 ---
 
