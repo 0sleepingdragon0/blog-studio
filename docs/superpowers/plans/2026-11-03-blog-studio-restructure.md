@@ -838,6 +838,12 @@ git add src/repo src/posts/service.mjs src/posts/errors.mjs server.mjs
 git commit -m "refactor: git 域与文章读写服务脱离 req/res，领域错误对齐 spec §6 映射表"
 ```
 
+**执行时记下的三处偏差（都已核实，后面的任务按这个走）**：
+
+1. 多建了一个 `src/repo/errors.mjs`，里面只有 `CommitFailed`。原 `apiCommit` 在 `git commit` 非 0 时发的是 500 + `{error, detail, files}` 三个键，`apiError` 的 extra 只能落进 `detail`，`files` 会丢——所以给它一个带 `toJSON()` 的领域错误，形状逐字保住。
+2. spec §6 那张表没枚举到的 plain 拒绝（409 已存在、422 序列化不了/自检不过、403 越界、404 隔离区没这个文件）继续用 `apiError(status, msg, extra)`。它们 mapError 出来就是 `{error}` / `{error, detail}`，和重构前逐字一致；为每个再建一个类是空转。service 层的**业务校验**（400）仍按规则换成 `ValidationError`。
+3. `POST_CTX` 从 `server.mjs` 搬进了 `src/posts/service.mjs`——它是 schema 的派生物，属于文章域；`server.mjs` 里已经没有 codec 调用，留着会成为没人用的死值。
+
 ---
 
 ### Task 8: 路由表落地（`posts/routes.mjs` + `repo/routes.mjs`）与错误映射测试

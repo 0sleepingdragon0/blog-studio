@@ -8,81 +8,23 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 
 import {
-	BLOG_ROOT, POSTS_DIR, QUARANTINE_DIR, DIST_DIR, BUILD_MARK, PUBLIC_DIR,
-	WEB_DIR, HOST, PORT, PAGES_PROJECT, EXT_RE,
+	BLOG_ROOT, POSTS_DIR, DIST_DIR, BUILD_MARK, PUBLIC_DIR,
+	WEB_DIR, HOST, PORT, PAGES_PROJECT,
 } from "./src/config.mjs";
 import {
-	apiError, sendJson, sseOpen, sseSend, readBody, sha256, mapError,
+	apiError, sendJson, sseOpen, sseSend, readBody, mapError,
 } from "./src/http/respond.mjs";
+import { FIELDS } from "./src/posts/schema.mjs";
+import * as postsService from "./src/posts/service.mjs";
+import * as repoService from "./src/repo/service.mjs";
+import { inside, resolveAny, repoRel } from "./src/shared/paths.mjs";
 import {
-	parse as parseDoc, serialize as entriesToText,
-	isEmptyValue, scalarToText, normalizeIncoming, DATE_RE,
-} from "./src/content/frontmatter.mjs";
-import { guard } from "./src/content/roundtrip.mjs";
-import { writeAtomically } from "./src/content/atomic-write.mjs";
-import { FIELDS, FIELD_MAP, FIELD_INDEX } from "./src/posts/schema.mjs";
-import { applyFields } from "./src/content/codec.mjs";
-import {
-	inside, resolvePost, realExisting, resolveAny, repoRel, slugFromName, validSlug,
-} from "./src/shared/paths.mjs";
-import {
-	binEntry, childEnv, runOnce, git, gitHead, gitPorcelain, gitBranch,
+	binEntry, childEnv, runOnce, git, gitHead, gitPorcelain,
 } from "./src/shared/proc.mjs";
 import { portBusy } from "./src/shared/net.mjs";
 
-// schema 注入点：codec 不读全局字段表，靠这个参数拿。值全部来自 schema.mjs 的派生物，永不改写。
-const POST_CTX = { fields: FIELDS, byKey: FIELD_MAP, index: FIELD_INDEX };
-
 // ---------------------------------------------------------------------------
-// 3. 正文统计与文章摘要
-// ---------------------------------------------------------------------------
-
-function wordCount(body) {
-	const stripped = body.replace(/```[\s\S]*?```/g, " ").replace(/<[^>]+>/g, " ");
-	const cjk = (stripped.match(/[\u3400-\u9fff\u3040-\u30ff]/g) || []).length;
-	const latin = (
-		stripped.replace(/[\u3400-\u9fff\u3040-\u30ff]/g, " ").match(/[A-Za-z0-9][A-Za-z0-9'’.-]*/g) || []
-	).length;
-	return cjk + latin;
-}
-
-function postSummary(absPath) {
-	const text = fs.readFileSync(absPath, "utf8");
-	const doc = parseDoc(text);
-	const get = (key) => doc.entries.find((e) => e.key === key)?.value;
-	const title = get("title");
-	return {
-		file: repoRel(absPath),
-		name: path.basename(absPath),
-		title: typeof title === "string" ? title : "",
-		published: toDateString(get("published")),
-		updated: toDateString(get("updated")),
-		draft: Boolean(get("draft")),
-		pinned: Boolean(get("pinned")),
-		pinnedOrder: typeof get("pinnedOrder") === "number" ? get("pinnedOrder") : null,
-		tags: Array.isArray(get("tags")) ? get("tags") : [],
-		wordCount: wordCount(doc.body),
-		hasImageColor: !isEmptyValue(get("imageColor")),
-		imageColor: typeof get("imageColor") === "string" ? get("imageColor") : "",
-		parseIssues: doc.bad.length,
-	};
-}
-
-function toDateString(v) {
-	if (typeof v === "string" && DATE_RE.test(v)) return v;
-	return null;
-}
-
-function listPostFiles() {
-	if (!fs.existsSync(POSTS_DIR)) return [];
-	return fs
-		.readdirSync(POSTS_DIR, { withFileTypes: true })
-		.filter((d) => d.isFile() && EXT_RE.test(d.name))
-		.map((d) => path.join(POSTS_DIR, d.name));
-}
-
-// ---------------------------------------------------------------------------
-// 4. 编辑器逃生口
+// 3. 编辑器逃生口
 // ---------------------------------------------------------------------------
 
 let CODE_EXE = null;
@@ -111,38 +53,15 @@ function findCodeExe() {
 }
 
 // ---------------------------------------------------------------------------
-// 5. 读接口
+// 4. 读接口
 // ---------------------------------------------------------------------------
 
 async function apiPosts(res) {
-	const posts = listPostFiles().map(postSummary);
-	sendJson(res, 200, { posts, postsRoot: repoRel(POSTS_DIR) });
+	sendJson(res, 200, postsService.list());
 }
 
 async function apiPost(res, query) {
-	const abs = resolvePost(query.get("file"));
-	const buf = fs.readFileSync(abs);
-	const doc = parseDoc(buf.toString("utf8"));
-	const data = {};
-	const present = {};
-	for (const e of doc.entries) {
-		const def = FIELD_MAP.get(e.key);
-		if (!def || def.tier !== "internal") {
-			data[e.key] = e.value === null ? null : e.value;
-			present[e.key] = true;
-		}
-	}
-	sendJson(res, 200, {
-		file: repoRel(abs),
-		name: path.basename(abs),
-		data,
-		present,
-		rawOrder: doc.entries.map((e) => e.key),
-		contentHash: sha256(buf),
-		body: doc.body,
-		frontmatterIssues: doc.bad.map((b) => `第 ${b.line + 1} 行：${b.text}`),
-		fields: FIELDS.map((f) => ({ ...f })),
-	});
+	sendJson(res, 200, postsService.read(query.get("file")));
 }
 
 const IMAGE_EXT_RE = /\.(webp|png|jpe?g)$/i;
@@ -170,233 +89,36 @@ async function apiImages(res) {
 }
 
 async function apiGitStatus(res) {
-	const [head, branch, dirty] = await Promise.all([gitHead(), gitBranch(), gitPorcelain()]);
-	let mark = null;
-	try {
-		mark = JSON.parse(fs.readFileSync(BUILD_MARK, "utf8"));
-	} catch {
-		mark = null;
-	}
-	sendJson(res, 200, {
-		head,
-		branch,
-		dirty,
-		dist: fs.existsSync(DIST_DIR),
-		buildMark: mark,
-		specPages: fs.existsSync(path.join(BLOG_ROOT, "src", "content", "spec"))
-			? fs
-					.readdirSync(path.join(BLOG_ROOT, "src", "content", "spec"))
-					.filter((f) => EXT_RE.test(f))
-					.map((f) => `src/content/spec/${f}`)
-			: [],
-		configFiles: fs.existsSync(path.join(BLOG_ROOT, "src", "config"))
-			? fs
-					.readdirSync(path.join(BLOG_ROOT, "src", "config"))
-					.filter((f) => f.endsWith(".ts"))
-					.map((f) => `src/config/${f}`)
-			: [],
-	});
+	sendJson(res, 200, await repoService.status());
 }
 
 // ---------------------------------------------------------------------------
-// 6. 写接口
+// 5. 写接口
 // ---------------------------------------------------------------------------
 
 async function apiSavePost(req, res) {
-	const payload = await readBody(req);
-	const abs = resolvePost(payload.file);
-	const buf = fs.readFileSync(abs);
-	const currentHash = sha256(buf);
-	const doc = parseDoc(buf.toString("utf8"));
-
-	if (doc.hasFrontmatter && doc.bad.length) {
-		sendJson(res, 422, {
-			error: "frontmatter 里有这个工具解析不了的结构，拒写",
-			detail: doc.bad.map((b) => `第 ${b.line + 1} 行：${b.text}`),
-			contentHash: currentHash,
-		});
-		return;
-	}
-	if (!payload.force && payload.contentHash && payload.contentHash !== currentHash) {
-		sendJson(res, 409, {
-			error: "这个文件在你读它之后又被改过了，拒写",
-			conflict: true,
-			loadedHash: payload.contentHash,
-			currentHash,
-			current: postSummary(abs),
-		});
-		return;
-	}
-
-	const body = typeof payload.body === "string" ? payload.body.replace(/\r\n?/g, "\n") : doc.body;
-	const data = payload.data && typeof payload.data === "string" ? JSON.parse(payload.data) : payload.data || {};
-	if (typeof data.title !== "string" || data.title.trim() === "") throw apiError(400, "title 不能为空");
-	if (!DATE_RE.test(String(data.published ?? ""))) throw apiError(400, "published 必须是 YYYY-MM-DD");
-
-	const result = applyFields(doc, data, body, POST_CTX);
-	if (result.problems.length) {
-		sendJson(res, 422, { error: "有字段序列化不了，拒写", detail: result.problems, contentHash: currentHash });
-		return;
-	}
-	const gate = guard(doc, result);
-	if (!gate.ok) {
-		sendJson(res, 422, {
-			error: `round-trip 检查不通过：${gate.reason}`,
-			detail: gate.detail,
-			contentHash: currentHash,
-		});
-		return;
-	}
-
-	const oldLines = new Map(doc.entries.map((e) => [e.key, e.line]));
-	const changedKeys = result.entries.filter((e) => oldLines.get(e.key) !== e.line).map((e) => e.key);
-	const addedKeys = result.entries.filter((e) => !doc.keys.has(e.key)).map((e) => e.key);
-	writeAtomically(abs, result.text);
-	const newHash = sha256(fs.readFileSync(abs));
-
-	sendJson(res, 200, {
-		ok: true,
-		file: repoRel(abs),
-		contentHash: newHash,
-		keysPreserved: result.entries.length,
-		cleared: result.cleared,
-		changedKeys,
-		addedKeys,
-		summary: postSummary(abs),
-	});
+	sendJson(res, 200, await postsService.save(await readBody(req)));
 }
 
 async function apiNewPost(req, res) {
-	const payload = await readBody(req);
-	const { slug, file } = slugFromName(payload.file);
-	validSlug(slug);
-	const abs = path.join(POSTS_DIR, file);
-	if (fs.existsSync(abs)) throw apiError(409, `${repoRel(abs)} 已经存在`);
-	if (fs.existsSync(path.join(QUARANTINE_DIR, file)))
-		throw apiError(409, "隔离区里有同名文件，先改名或把它移回来");
-
-	const data = payload.data || {};
-	if (data.published !== undefined && !DATE_RE.test(String(data.published ?? ""))) {
-		throw apiError(400, `published 必须是 YYYY-MM-DD，收到 ${JSON.stringify(data.published)}`);
-	}
-	const body = typeof payload.body === "string" ? payload.body.replace(/\r\n?/g, "\n") : "";
-	const start = {
-		title: String(data.title ?? "").trim(),
-		published: data.published === undefined ? today() : data.published,
-		updated: null,
-		draft: false,
-		description: String(data.description ?? "").trim(),
-		aiSummary: "",
-		aiPolished: false,
-		image: String(data.image ?? "").trim(),
-		imageColor: String(data.imageColor ?? "").trim(),
-		tags: normalizeIncoming(FIELD_MAP.get("tags"), data.tags ?? ""),
-		category: String(data.category ?? "").trim(),
-		lang: String(data.lang ?? "zh-CN").trim(),
-		pinned: false,
-		pinnedOrder: null,
-		author: String(data.author ?? "darknight").trim(),
-		sourceLink: "",
-		licenseName: String(data.licenseName ?? "CC BY-NC-SA 4.0").trim(),
-		licenseUrl: String(data.licenseUrl ?? "https://creativecommons.org/licenses/by-nc-sa/4.0/").trim(),
-		comment: false,
-		password: "",
-		passwordHint: "",
-	};
-	if (start.title === "") throw apiError(400, "新建文章要有 title");
-
-	const entries = [];
-	for (const def of FIELDS) {
-		if (def.tier === "internal") continue;
-		const value = start[def.key];
-		if (def.omitEmpty && isEmptyValue(value)) continue;
-		const text = scalarToText(def, value, null);
-		if (text === null) throw apiError(422, `${def.key} 的值序列化不了：${JSON.stringify(value)}`);
-		entries.push({ key: def.key, value, line: `${def.key}: ${text}` });
-	}
-	const result = {
-		text: entriesToText(entries, body.trim() === "" ? "\n" : `\n${body.replace(/\n+$/, "")}\n`, "\n"),
-		entries,
-		cleared: [],
-		problems: [],
-	};
-	const gate = guard({ entries: [], keys: new Set(), bad: [] }, result);
-	if (!gate.ok) {
-		throw apiError(422, `新文件的 frontmatter 自检不通过：${gate.reason}`, gate.detail);
-	}
-
-	fs.mkdirSync(POSTS_DIR, { recursive: true });
-	writeAtomically(abs, result.text);
-	sendJson(res, 200, { ok: true, file: repoRel(abs), summary: postSummary(abs), contentHash: sha256(fs.readFileSync(abs)) });
-}
-
-function today() {
-	const d = new Date();
-	const p = (n) => String(n).padStart(2, "0");
-	return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+	sendJson(res, 200, postsService.create(await readBody(req)));
 }
 
 async function apiQuarantine(req, res) {
-	const payload = await readBody(req);
-	const abs = resolvePost(payload.file);
-	const name = path.basename(abs);
-	const target = path.join(QUARANTINE_DIR, name);
-	fs.mkdirSync(QUARANTINE_DIR, { recursive: true });
-	if (fs.existsSync(target)) throw apiError(409, `隔离区里已经有 ${name}`);
-	fs.renameSync(abs, target);
-	sendJson(res, 200, { ok: true, from: repoRel(abs), to: repoRel(target), note: "Astro 不构建下划线开头的目录，移过去即下线" });
+	sendJson(res, 200, postsService.quarantine(await readBody(req)));
 }
 
 async function apiRestore(req, res) {
-	const payload = await readBody(req);
-	const name = path.basename(String(payload.file ?? ""));
-	if (!EXT_RE.test(name)) throw apiError(400, "只处理 .md / .mdx");
-	const from = path.join(QUARANTINE_DIR, name);
-	const to = path.join(POSTS_DIR, name);
-	if (!fs.existsSync(from)) throw apiError(404, "隔离区里没有这个文件");
-	if (fs.existsSync(to)) throw apiError(409, "posts 目录下已有同名文件");
-	const realFrom = fs.realpathSync(from);
-	if (!inside(QUARANTINE_DIR, realFrom)) throw apiError(403, "路径越界");
-	fs.renameSync(realFrom, to);
-	sendJson(res, 200, { ok: true, file: repoRel(to), summary: postSummary(to) });
+	sendJson(res, 200, postsService.restore(await readBody(req)));
 }
 
 async function apiQuarantineList(res) {
-	if (!fs.existsSync(QUARANTINE_DIR)) {
-		sendJson(res, 200, { files: [] });
-		return;
-	}
-	const files = fs
-		.readdirSync(QUARANTINE_DIR)
-		.filter((f) => EXT_RE.test(f) && fs.statSync(path.join(QUARANTINE_DIR, f)).isFile())
-		.map((f) => repoRel(path.join(QUARANTINE_DIR, f)));
-	sendJson(res, 200, { files });
+	sendJson(res, 200, postsService.listQuarantine());
 }
 
 async function apiCommit(req, res) {
 	const payload = await readBody(req);
-	const files = Array.isArray(payload.files) ? payload.files : [];
-	if (!files.length) throw apiError(400, "没有要提交的文件（不用 git add -A）");
-	const message = String(payload.message ?? "").trim();
-	if (!message) throw apiError(400, "提交信息不能为空");
-	const absList = files.map((f) => {
-		const abs = path.resolve(BLOG_ROOT, String(f).trim());
-		if (!inside(BLOG_ROOT, abs)) throw apiError(403, `路径越出了博客仓库：${f}`);
-		return abs;
-	});
-	const added = [];
-	for (const abs of absList) {
-		const rel = repoRel(abs);
-		const r = await git("add", "--", rel);
-		if (r.code !== 0) throw apiError(500, `git add ${rel} 失败：${r.stderr.trim()}`);
-		added.push(rel);
-	}
-	const c = await git("commit", "-m", message);
-	if (c.code !== 0) {
-		sendJson(res, 500, { error: "git commit 失败", detail: (c.stdout + c.stderr).trim(), files: added });
-		return;
-	}
-	sendJson(res, 200, { ok: true, head: await gitHead(), files: added, output: (c.stdout + c.stderr).trim() });
+	sendJson(res, 200, await repoService.commitChanges(payload.files, payload.message));
 }
 
 async function apiOpen(req, res, query) {
@@ -411,7 +133,7 @@ async function apiOpen(req, res, query) {
 }
 
 // ---------------------------------------------------------------------------
-// 7. 构建 / 部署
+// 6. 构建 / 部署
 // ---------------------------------------------------------------------------
 
 const BUILD_STEPS = [
@@ -747,7 +469,7 @@ async function apiFields(res) {
 }
 
 // ---------------------------------------------------------------------------
-// 8. 路由
+// 7. 路由
 // ---------------------------------------------------------------------------
 
 const GET_ROUTES = {
@@ -843,7 +565,7 @@ server.listen(PORT, HOST, async () => {
 	const head = await gitHead().catch(() => "(拿不到 HEAD)");
 	console.log(`blog-studio  http://${HOST}:${PORT}`);
 	console.log(`  博客仓库  ${BLOG_ROOT}`);
-	console.log(`  文章目录  ${repoRel(POSTS_DIR)}（${listPostFiles().length} 篇）`);
+	console.log(`  文章目录  ${repoRel(POSTS_DIR)}（${postsService.listPostFiles().length} 篇）`);
 	console.log(`  HEAD      ${head}`);
 	console.log(`  字段      ${FIELDS.length} 个（core ${FIELDS.filter((f) => f.tier === "core").length} / more ${FIELDS.filter((f) => f.tier === "more").length} / internal ${FIELDS.filter((f) => f.tier === "internal").length}）`);
 });
