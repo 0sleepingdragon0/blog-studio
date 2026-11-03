@@ -16,7 +16,8 @@ import {
 } from "./src/http/respond.mjs";
 import { FIELDS } from "./src/posts/schema.mjs";
 import * as postsService from "./src/posts/service.mjs";
-import * as repoService from "./src/repo/service.mjs";
+import { GET as postsGET, POST as postsPOST } from "./src/posts/routes.mjs";
+import { GET as repoGET, POST as repoPOST } from "./src/repo/routes.mjs";
 import { inside, resolveAny, repoRel } from "./src/shared/paths.mjs";
 import {
 	binEntry, childEnv, runOnce, git, gitHead, gitPorcelain,
@@ -24,7 +25,7 @@ import {
 import { portBusy } from "./src/shared/net.mjs";
 
 // ---------------------------------------------------------------------------
-// 3. 编辑器逃生口
+// 3. 编辑器可执行文件探测
 // ---------------------------------------------------------------------------
 
 let CODE_EXE = null;
@@ -53,16 +54,8 @@ function findCodeExe() {
 }
 
 // ---------------------------------------------------------------------------
-// 4. 读接口
+// 4. 图片清单与编辑器逃生口（media / editor 域，Task 10 抽走）
 // ---------------------------------------------------------------------------
-
-async function apiPosts(res) {
-	sendJson(res, 200, postsService.list());
-}
-
-async function apiPost(res, query) {
-	sendJson(res, 200, postsService.read(query.get("file")));
-}
 
 const IMAGE_EXT_RE = /\.(webp|png|jpe?g)$/i;
 
@@ -88,39 +81,6 @@ async function apiImages(res) {
 	sendJson(res, 200, { images: acc });
 }
 
-async function apiGitStatus(res) {
-	sendJson(res, 200, await repoService.status());
-}
-
-// ---------------------------------------------------------------------------
-// 5. 写接口
-// ---------------------------------------------------------------------------
-
-async function apiSavePost(req, res) {
-	sendJson(res, 200, await postsService.save(await readBody(req)));
-}
-
-async function apiNewPost(req, res) {
-	sendJson(res, 200, postsService.create(await readBody(req)));
-}
-
-async function apiQuarantine(req, res) {
-	sendJson(res, 200, postsService.quarantine(await readBody(req)));
-}
-
-async function apiRestore(req, res) {
-	sendJson(res, 200, postsService.restore(await readBody(req)));
-}
-
-async function apiQuarantineList(res) {
-	sendJson(res, 200, postsService.listQuarantine());
-}
-
-async function apiCommit(req, res) {
-	const payload = await readBody(req);
-	sendJson(res, 200, await repoService.commitChanges(payload.files, payload.message));
-}
-
 async function apiOpen(req, res, query) {
 	const payload = await readBody(req);
 	const abs = resolveAny(query.get("file") || payload.file);
@@ -133,7 +93,7 @@ async function apiOpen(req, res, query) {
 }
 
 // ---------------------------------------------------------------------------
-// 6. 构建 / 部署
+// 5. 构建 / 部署
 // ---------------------------------------------------------------------------
 
 const BUILD_STEPS = [
@@ -464,29 +424,16 @@ async function apiDev(req, res) {
 	res.on("error", kill);
 }
 
-async function apiFields(res) {
-	sendJson(res, 200, { fields: FIELDS.map((f) => ({ ...f })), count: FIELDS.length });
-}
-
 // ---------------------------------------------------------------------------
-// 7. 路由
+// 6. 路由
 // ---------------------------------------------------------------------------
 
-const GET_ROUTES = {
-	"/api/posts": (req, res, q) => apiPosts(res),
-	"/api/post": (req, res, q) => apiPost(res, q),
-	"/api/images": (req, res) => apiImages(res),
-	"/api/git/status": (req, res) => apiGitStatus(res),
-	"/api/fields": (req, res) => apiFields(res),
-	"/api/quarantine": (req, res) => apiQuarantineList(res),
-};
+// apiImages 的签名是 (res)，路由回调拿到的是 (req, res, query)——少这一层适配，res 会变成 req。
+const GET_ROUTES = { ...postsGET, ...repoGET, "/api/images": (req, res) => apiImages(res) };
 
 const POST_ROUTES = {
-	"/api/post": apiSavePost,
-	"/api/post/new": (req, res) => apiNewPost(req, res),
-	"/api/post/quarantine": (req, res) => apiQuarantine(req, res),
-	"/api/post/restore": (req, res) => apiRestore(req, res),
-	"/api/git/commit": (req, res) => apiCommit(req, res),
+	...postsPOST,
+	...repoPOST,
 	"/api/open": apiOpen,
 	"/api/build": apiBuild,
 	"/api/deploy": (req, res) => apiDeploy(req, res, { mode: "full" }),

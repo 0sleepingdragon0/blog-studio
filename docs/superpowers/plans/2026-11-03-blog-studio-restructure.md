@@ -83,7 +83,7 @@ blog-studio/
 - Consumes: 无（这是第一个模块）
 - Produces: `BLOG_ROOT` `POSTS_DIR` `QUARANTINE_DIR` `DIST_DIR` `BUILD_MARK` `PUBLIC_DIR` `WEB_DIR` `HOST` `PORT` `PAGES_PROJECT` `EXT_RE` —— 全部是纯常量，**import 它不产生任何磁盘 / 网络 / 进程副作用**。
 
-- [ ] **Step 1: 写失败的测试**
+- [x] **Step 1: 写失败的测试**
 
 创建 `test/config.test.mjs`。这个测试的用意是"证明 import 安全"，所以断言的是**没有副作用**，不是常量值：
 
@@ -108,12 +108,12 @@ test("import config 不碰博客目录也能成功", async () => {
 });
 ```
 
-- [ ] **Step 2: 跑测试确认失败**
+- [x] **Step 2: 跑测试确认失败**
 
 Run: `node --test`
 Expected: FAIL —— `Cannot find package` 之类的模块缺失错误（`src/config.mjs` 还不存在）。
 
-- [ ] **Step 3: 写 `src/config.mjs`**
+- [x] **Step 3: 写 `src/config.mjs`**
 
 从 `server.mjs:13-27` 原样搬常量，**关键差别是去掉 `fs.realpathSync`**（它挪到 Task 10 的 `preflight()`）：
 
@@ -140,7 +140,7 @@ export const PAGES_PROJECT = "darknight";
 export const EXT_RE = /\.(md|mdx)$/i;
 ```
 
-- [ ] **Step 4: 让 `server.mjs` 用它**
+- [x] **Step 4: 让 `server.mjs` 用它**
 
 删掉 `server.mjs:13-27` 那段常量，在 import 区末尾加：
 
@@ -153,7 +153,7 @@ import {
 
 注意：`server.mjs:16` 原本是 `fs.realpathSync(...)`，现在不 realpath 了。**这一摘就留下了一个洞**——`resolvePost` 里 `inside(BLOG_ROOT, target)` 的根变成未规范化的值，而目标是 realpath 过的，`BLOG_ROOT` 是符号链接时会误判越界。补法在 **Task 5**（`paths.mjs` 里惰性 realpath 一次），因为那才是唯一做这个比较的地方；`POSTS_DIR` 的启动存在性检查（`server.mjs:1497`）本来就不依赖规范化，留在 Task 10 的 `preflight()`。本任务只要工具还能起、`node --test` 还绿就行。
 
-- [ ] **Step 5: 跑测试 + 手工确认工具还能起**
+- [x] **Step 5: 跑测试 + 手工确认工具还能起**
 
 Run: `node --test`
 Expected: PASS（1 test）
@@ -161,7 +161,7 @@ Expected: PASS（1 test）
 Run: `node server.mjs` （后台起，或另开一个 shell）
 Expected: 打印 `blog-studio  http://127.0.0.1:4324` 和四行状态，浏览器打开能列出 3 篇文章。
 
-- [ ] **Step 6: 提交**
+- [x] **Step 6: 提交**
 
 ```bash
 git add src/config.mjs test/config.test.mjs server.mjs
@@ -188,7 +188,7 @@ git commit -m "refactor: 抽出纯常量 config，去掉 import 即碰磁盘的�
   - 常量 `DATE_RE`
   - **不导出**（没有外部调用者，导出就是死代码）：`unquote` `needsQuote` `quoteString` `normalizeForCompare` `docEndsHere` `decodeInlineItem` `splitListItems` 和常量 `KEY_LINE_RE` `NUMBER_RE` `UNSUPPORTED_START`。执行本任务时按 spec §2"不写没人调用的代码"收窄了原计划的导出清单——`server.mjs` 接线后真正引用的是 8 个（`parse` `serialize` `isEmptyValue` `sameValue` `scalarToText` `normalizeIncoming` `decodeComparable` `DATE_RE`），`decodeValue` 的调用者是 `test/frontmatter.test.mjs`。
 
-- [ ] **Step 1: 写失败的测试**
+- [x] **Step 1: 写失败的测试**
 
 创建 `test/frontmatter.test.mjs`。这一批用例钉的是"解析子集的边界"（硬规则 6），重构中最容易被"顺手支持一下"悄悄改掉：
 
@@ -242,12 +242,12 @@ test("decodeValue 对布尔 / 数字 / 日期的判断", () => {
 });
 ```
 
-- [ ] **Step 2: 跑测试确认失败**
+- [x] **Step 2: 跑测试确认失败**
 
 Run: `node --test test/frontmatter.test.mjs` 不行就用 `node --test`
 Expected: FAIL —— 模块 `src/content/frontmatter.mjs` 不存在。
 
-- [ ] **Step 3: 搬代码**
+- [x] **Step 3: 搬代码**
 
 把 `server.mjs:82-455` 整段复制进 `src/content/frontmatter.mjs`，然后：
 - 删掉分节注释墙 `// ---...--- 2. frontmatter ...`；
@@ -262,7 +262,7 @@ Expected: FAIL —— 模块 `src/content/frontmatter.mjs` 不存在。
 // 解析不了的结构进 doc.bad 交给调用方拒写，绝不猜。
 ```
 
-- [ ] **Step 4: 让 `server.mjs` 用它**
+- [x] **Step 4: 让 `server.mjs` 用它**
 
 删掉搬走的那些函数，在 import 区加：
 
@@ -275,7 +275,7 @@ import {
 
 `applyFields` 内部调用的 `entriesToText` / `parseDoc` 名字靠上面的 `as` 对上了，函数体一行都不用改。
 
-- [ ] **Step 5: 跑测试 + 起服务**
+- [x] **Step 5: 跑测试 + 起服务**
 
 Run: `node --test`
 Expected: PASS —— Task 1 的 1 个 + 本任务 8 个。
@@ -283,7 +283,7 @@ Expected: PASS —— Task 1 的 1 个 + 本任务 8 个。
 Run: `node server.mjs`，浏览器打开 `http://127.0.0.1:4324`，点开 `hello-world`，**不改任何东西直接点保存**。
 Expected: 保存成功，界面显示"键数 25"（或该篇实际键数）。
 
-- [ ] **Step 6: 提交（本任务搬 374 行，按 Global Constraints 的阈值拆成两个 commit）**
+- [x] **Step 6: 提交（本任务搬 374 行，按 Global Constraints 的阈值拆成两个 commit）**
 
 ```bash
 # commit 1：只加新模块和它的测试，server.mjs 一行没动，工具仍从旧文件跑
@@ -314,7 +314,7 @@ git commit -m "refactor: server.mjs 改用 frontmatter 模块，删掉原地副�
   - `applyFields(doc, data, body, ctx) → { text, entries, cleared, problems }`，其中 `ctx = { fields: [...], byKey: Map, index: Map }`
   - `src/content/codec.mjs` 用一段**注释**把 codec 契约钉死（四件事：`parse` / `apply` / `serialize` / `guard`）。**本任务不建工厂函数**——spec §2 明令"不写没人调用的代码"，现在只有 frontmatter 这一种格式，`createCodec` 建了没人调，等 A2 真动手时再抽。
 
-- [ ] **Step 1: 写失败的测试**
+- [x] **Step 1: 写失败的测试**
 
 创建 `test/roundtrip.test.mjs`，先用**真文章**钉住"空改动不掉键"这个核心不变量：
 
@@ -352,12 +352,12 @@ test("真文章：空改动保存后 frontmatter 一行为都不动", { skip: fi
 
 **若这个用例在真文章上失败**：不要放宽断言、不要改测试让它绿。那说明现状就有逐字节差异，是一个新事实——按 AGENTS.md 最后一条，连同实测日期写回 `BLOG-FACTS.md`，并把它变成 `SPEC.md` §7 的新验收项，然后再继续。
 
-- [ ] **Step 2: 跑测试确认失败**
+- [x] **Step 2: 跑测试确认失败**
 
 Run: `node --test`
 Expected: FAIL —— `src/content/codec.mjs` 与 `src/posts/schema.mjs` 不存在。
 
-- [ ] **Step 3: 建 `src/posts/schema.mjs`**
+- [x] **Step 3: 建 `src/posts/schema.mjs`**
 
 把 `server.mjs:34-75` 那 42 行字段表整段搬过去，加 `export`，并把 `FIELD_MAP` / `FIELD_INDEX` 一起导出（它们本来就是这张表的派生物，属于同一个域）：
 
@@ -369,7 +369,7 @@ export const FIELD_MAP = new Map(FIELDS.map((f) => [f.key, f]));
 export const FIELD_INDEX = new Map(FIELDS.map((f, i) => [f.key, i]));
 ```
 
-- [ ] **Step 4: 建 `src/content/codec.mjs`，把 `applyFields` 搬进来并注入 schema**
+- [x] **Step 4: 建 `src/content/codec.mjs`，把 `applyFields` 搬进来并注入 schema**
 
 从 `server.mjs:361-411` 搬 `applyFields`，三处引用改成走 `ctx`：
 
@@ -392,7 +392,7 @@ export function applyFields(doc, data, body, ctx) {
 }
 ```
 
-- [ ] **Step 5: 改 `server.mjs` 的调用点**
+- [x] **Step 5: 改 `server.mjs` 的调用点**
 
 `server.mjs:879` 改成传 ctx；文件顶部 import `schema`：
 
@@ -410,7 +410,7 @@ const result = applyFields(doc, data, body, POST_CTX);
 
 `applyFields` 内部原来读的 `FIELD_MAP` / `FIELD_INDEX` / `FIELDS`（`server.mjs:369`、`392`、`404`）改读 `ctx` 的三个字段。其余引用点（`apiPost` 的 `759`/`774`、`apiNewPost` 的 `936`/`952`、`apiFields` 的 `1404`、启动横幅的 `1509`）**不用改**——它们本来就在 `server.mjs`，import 进来就能直接用。
 
-- [ ] **Step 6: 跑测试 + 起服务**
+- [x] **Step 6: 跑测试 + 起服务**
 
 Run: `node --test`
 Expected: PASS —— 含真文章那 3 篇的逐字节还原。
@@ -419,7 +419,7 @@ Run: `node server.mjs`，打开 `hello-world`，只改正文一个字，保存�
 Run（在博客仓库里）: `git -C "D:/服务器测试/blog" diff -- src/content/posts/hello-world.md`
 Expected: diff 里**只有正文那一行**，frontmatter 零改动。这就是 `SPEC.md` §7 第 3 条，提前跑一遍。
 
-- [ ] **Step 7: 提交**
+- [x] **Step 7: 提交**
 
 ```bash
 git add src/posts/schema.mjs src/content/codec.mjs test/roundtrip.test.mjs server.mjs
@@ -442,7 +442,7 @@ git commit -m "refactor: schema 从全局常量改为注入参数，为固定页
   - `writeAtomically(absPath, text) → void`（原样）
   - 调用方直接从 `content/roundtrip.mjs` import `guard`。**`codec.mjs` 不做再导出、不做工厂**——契约注释已经在 Task 3 写进 `codec.mjs` 头部，那一份是文档不是代码。
 
-- [ ] **Step 1: 写失败的测试（追加到 `test/roundtrip.test.mjs`）**
+- [x] **Step 1: 写失败的测试（追加到 `test/roundtrip.test.mjs`）**
 
 ```js
 import { guard } from "../src/content/roundtrip.mjs";
@@ -484,20 +484,20 @@ test("门禁：写出的值和读回的值不一致必须拒", () => {
 });
 ```
 
-- [ ] **Step 2: 跑测试确认失败**
+- [x] **Step 2: 跑测试确认失败**
 
 Run: `node --test`
 Expected: FAIL —— `src/content/roundtrip.mjs` 不存在。
 
-- [ ] **Step 3: 建 `roundtrip.mjs`**
+- [x] **Step 3: 建 `roundtrip.mjs`**
 
 搬 `server.mjs:414-449`，改名 `roundTripCheck` → `guard`，函数体零改动。它内部调 `parseDoc`，改成 `parse`。
 
-- [ ] **Step 4: 建 `atomic-write.mjs`**
+- [x] **Step 4: 建 `atomic-write.mjs`**
 
 搬 `server.mjs:835-847` 原样，加 `export`。临时文件名 `.blog-studio-tmp-${process.pid}` 这条约定不许改——它靠 `path.dirname(abs)` 落在目标同目录，跨盘 rename 会 EXDEV。
 
-- [ ] **Step 5: 把 `server.mjs` 的调用点改名**
+- [x] **Step 5: 把 `server.mjs` 的调用点改名**
 
 `roundTripCheck(...)` 的三处调用（`server.mjs:884`、`966`）改成 `guard(...)`，`writeAtomically` 改成从 `content/atomic-write.mjs` import：
 
@@ -508,12 +508,12 @@ import { writeAtomically } from "./src/content/atomic-write.mjs";
 
 **`server.mjs:966` 那句 `guard({ entries: [], keys: new Set(), bad: [] }, result)` 是刻意用"空前身"自检新文件，照搬保留，不许"顺手规范化"。**
 
-- [ ] **Step 6: 跑测试 + 起服务**
+- [x] **Step 6: 跑测试 + 起服务**
 
 Run: `node --test` → Expected: PASS（Task 2/3/4 全部用例）
 Run: `node server.mjs` → 打开界面、新建一篇测试文章再下架移回，确认写盘路径没坏。
 
-- [ ] **Step 7: 提交**
+- [x] **Step 7: 提交**
 
 ```bash
 git add src/content/roundtrip.mjs src/content/atomic-write.mjs test/roundtrip.test.mjs server.mjs
@@ -537,7 +537,7 @@ git commit -m "refactor: round-trip 门禁与原子写盘独立成模块"
   - `net`: `portBusy(port)`
 - 依赖规则 4 的落点：这三个是**唯一**允许进 `shared/` 的东西（被 ≥2 个域用 + 无业务语义）。
 
-- [ ] **Step 1: 写失败的测试**
+- [x] **Step 1: 写失败的测试**
 
 创建 `test/paths.test.mjs`。硬规则 7 说 `/api/open` 是任意外部命令执行的口子，这几个用例就是它的防线：
 
@@ -571,12 +571,12 @@ test("inside：前缀同名兄弟目录不算在内", () => {
 });
 ```
 
-- [ ] **Step 2: 跑测试确认失败**
+- [x] **Step 2: 跑测试确认失败**
 
 Run: `node --test`
 Expected: FAIL —— `src/shared/paths.mjs` 不存在。
 
-- [ ] **Step 3: 搬 `paths.mjs`**
+- [x] **Step 3: 搬 `paths.mjs`**
 
 搬 `server.mjs:460-516` 全部 7 个函数，原样加 `export`。`inside` 的实现（`460-463`）本来就是 `path.relative` 判法，`..` 和同名兄弟目录都盖得住——**别改它**，测试只是把它的行为钉住。
 
@@ -592,7 +592,7 @@ function root() {
 
 然后把 `resolvePost` / `resolveAny` 里的 `inside(BLOG_ROOT, …)` 和 `path.resolve(base, …)` 换成走 `root()`。**测试仍然直接测 `inside(root, target)` 这个纯函数**（不碰磁盘），realpath 只在集成路径上生效。
 
-- [ ] **Step 4: 搬 `proc.mjs`**
+- [x] **Step 4: 搬 `proc.mjs`**
 
 搬 `server.mjs:522-605`。`binEntry` 里那条 `process.execPath` 相关的坑要在文件头写清（这是踩过的）：
 
@@ -604,11 +604,11 @@ function root() {
 
 `runOnce` 返回的 `{ code, stdout, stderr, spawnError }` 形状不许变——`server.mjs:1219` 靠 `spawnError` 区分"spawn 写错"和"真没登录"。
 
-- [ ] **Step 5: 搬 `net.mjs`**
+- [x] **Step 5: 搬 `net.mjs`**
 
 搬 `server.mjs:1388-1401` 的 `portBusy`。
 
-- [ ] **Step 6: 改 `server.mjs` 引用并全量验证**
+- [x] **Step 6: 改 `server.mjs` 引用并全量验证**
 
 import 三个模块，删掉原函数。
 
@@ -616,7 +616,7 @@ Run: `node --test` → Expected: PASS
 Run: `node server.mjs` → Expected: 正常起；浏览器打开列表、`GET http://127.0.0.1:4324/api/git/status` 返回 HEAD/branch/dirty。
 Run: `curl -s "http://127.0.0.1:4324/api/post?file=../../etc/passwd"` → Expected: 403/404 类的 `OutsideRoot` 拒绝，**不是**读到仓库外文件。
 
-- [ ] **Step 7: 提交**
+- [x] **Step 7: 提交**
 
 ```bash
 git add src/shared/paths.mjs src/shared/proc.mjs src/shared/net.mjs test/paths.test.mjs server.mjs
@@ -655,7 +655,7 @@ export function mapError(err) {
 
 **这条决定要记牢：路由处理函数里不写 `try/catch`，错误一律冒泡到 `http/server.mjs` 顶层那一个 `catch`。** 现状就是这么跑的（`server.mjs:1470-1482`，四个 `api*` 里没有一个自带 catch）。Task 8 会测它。
 
-- [ ] **Step 1: 写失败的测试**
+- [x] **Step 1: 写失败的测试**
 
 ```js
 import { test } from "node:test";
@@ -688,18 +688,18 @@ test("mapError 对没有 status 的错给 500", () => {
 });
 ```
 
-- [ ] **Step 2: 跑测试确认失败** → Expected: FAIL，模块不存在。
+- [x] **Step 2: 跑测试确认失败** → Expected: FAIL，模块不存在。
 
-- [ ] **Step 3: 搬 `respond.mjs`**
+- [x] **Step 3: 搬 `respond.mjs`**
 
 搬 `server.mjs:611-665` 原样加 `export`。`sseSend` 里 `if (res.writableEnded) return;` 那句是防止部署中途客户端断开后继续写——保留。
 
-- [ ] **Step 4: 改引用 + 验证**
+- [x] **Step 4: 改引用 + 验证**
 
 Run: `node --test` → PASS
 Run: `node server.mjs` → 界面能开；点一次"演练（不动线上）"，SSE 日志正常滚出 `verdict`。
 
-- [ ] **Step 5: 提交**
+- [x] **Step 5: 提交**
 
 ```bash
 git add src/http/respond.mjs test/respond.test.mjs server.mjs
@@ -727,7 +727,7 @@ git commit -m "refactor: JSON / SSE / 请求体读取抽成 http/respond"
   - `posts/service.mjs`：`list()`、`read(file)`、`save(payload)`、`create(payload)`、`quarantine(payload)`、`restore(payload)`、`listQuarantine()` —— 全部"纯对象进、纯对象出"，**不 import `node:http`、不拿 `res`**（规则 2）
   - `posts/errors.mjs`：`UnsupportedStructure` / `ConflictWrite` / `Unserializable` / `RoundTripFailed` / `ValidationError`，各带 `status` 与 `toJSON()`，形状见 spec §6 那张表。`OutsideRoot` / `NotFound` **不新建类**——`shared/paths.mjs` 里那几句 `throw apiError(403|404, …)`（`server.mjs:471-474`）已经自带 `.status`，直接走 `mapError` 的 `apiError` 分支。
 
-- [ ] **Step 1: 建 `posts/errors.mjs`**
+- [x] **Step 1: 建 `posts/errors.mjs`**
 
 ```js
 // 领域错误。service 只抛这些，routes 查表映射成 HTTP 状态码 + JSON 形状。
@@ -769,13 +769,13 @@ export class ValidationError extends Error {
 
 **`ValidationError` 和 `apiError(400, …)` 二选一，本计划选前者并要求统一**：service 层校验失败一律 `throw new ValidationError("title 不能为空")`（`server.mjs:876`），不再在 service 里造 `apiError`。`apiError` 只在 `shared/paths.mjs`（403/404/400）和 `readBody`（413/400）里继续用——那两处属于基础设施，不是业务校验。
 
-- [ ] **Step 2: 建 `repo/git.mjs` 和 `repo/service.mjs`**
+- [x] **Step 2: 建 `repo/git.mjs` 和 `repo/service.mjs`**
 
 `git.mjs` 从 `shared/proc.mjs` 再导出，加 `commit(files, message)`（把 `server.mjs:1019-1043` 的 `apiCommit` 里那段逐文件 add 的逻辑搬进来，去掉所有 `res`）。`service.mjs` 提供 `status()` 返回 `{ head, branch, dirty }`（对应 `apiGitStatus`，`server.mjs:802-829`）和 `commitChanges(files, message)`。
 
 返回形状照 `server.mjs:802-829` 和 `1019-1043` 逐字对——前端 `loadGit()` 和提交对话框读的是 `head` / `branch` / `dirty` 这几个键名。这两个 service 建好后，`server.mjs` 里的 `apiGitStatus` / `apiCommit` 立刻改成 Task 7 Step 4 那种两行壳调它们，**本任务不建 `repo/routes.mjs`**。
 
-- [ ] **Step 3: 建 `posts/service.mjs`**
+- [x] **Step 3: 建 `posts/service.mjs`**
 
 把 `postSummary` / `toDateString` / `wordCount` / `listPostFiles`（`server.mjs:670-712`）和 `apiSavePost` / `apiNewPost` / `apiQuarantine` / `apiRestore` / `apiQuarantineList` 的**函数体**搬进来，剥掉 `readBody` 和 `sendJson`：
 
@@ -801,7 +801,7 @@ export async function save(payload) {
 
 返回值字段名照 `server.mjs:900-909` 那份 JSON 一字不改——前端 `savePost` 读 `j.changedKeys` / `j.cleared` / `j.contentHash`。
 
-- [ ] **Step 4: `server.mjs` 的 handler 改成薄壳，错误一律冒泡**
+- [x] **Step 4: `server.mjs` 的 handler 改成薄壳，错误一律冒泡**
 
 每个 `api*` 只剩两行。**壳里不写 `try/catch`**——现状的四个写接口本来就靠顶层那一个 catch（`server.mjs:1470-1482`），把它改成调 Task 6 的 `mapError`，全项目就只剩一个错误出口：
 
@@ -826,12 +826,12 @@ catch (err) {
 
 `res.headersSent` 那条分支是部署 SSE 中途出错时唯一的出路，**位置不能挪、条件不能省**——`mapError` 只管形状，不管这个。
 
-- [ ] **Step 5: 验证**
+- [x] **Step 5: 验证**
 
 Run: `node --test` → PASS
 Run: `node server.mjs` → 依次点：打开文章 / 改正文一个字保存 / 看 `git -C blog diff`（frontmatter 零改动）/ 新建一篇 / 下架 / 移回 / 删掉刚建的文件（用 `git -C blog` 查状态确认没留下垃圾）。
 
-- [ ] **Step 6: 提交**
+- [x] **Step 6: 提交**
 
 ```bash
 git add src/repo src/posts/service.mjs src/posts/errors.mjs server.mjs
@@ -859,7 +859,7 @@ git commit -m "refactor: git 域与文章读写服务脱离 req/res，领域错�
   - `GET = { "/api/posts", "/api/post", "/api/fields", "/api/quarantine" }`（四个键，逐字对 `server.mjs:1411-1418`）
   - `POST = { "/api/post", "/api/post/new", "/api/post/quarantine", "/api/post/restore" }`（四个键，对 `server.mjs:1420-1432`）
 
-- [ ] **Step 1: 写失败的测试**
+- [x] **Step 1: 写失败的测试**
 
 两件事要钉：**端点一个都不能少**（拆分最容易漏的就是某条路由），和**领域错误的 JSON 形状不变**（前端 `savePost` 的冲突/门禁分支靠它）。映射表是"行为不变"的验收锚点：
 
@@ -913,12 +913,12 @@ test("未知错误 → 500", () => {
 });
 ```
 
-- [ ] **Step 2: 跑测试确认失败**
+- [x] **Step 2: 跑测试确认失败**
 
 Run: `node --test`
 Expected: FAIL —— `Cannot find module .../src/posts/routes.mjs`（`mapError` 已在 Task 6 建好并测过，所以挂的是"路由表还不存在"这一条，不是错误映射）。
 
-- [ ] **Step 3: 建两张路由表**
+- [x] **Step 3: 建两张路由表**
 
 `posts/routes.mjs`：把 `apiPosts` / `apiPost` / `apiFields` / `apiQuarantineList` / `apiSavePost` / `apiNewPost` / `apiQuarantine` / `apiRestore` 的壳搬进来，每个都是 Task 7 Step 4 那种两行式、**自带不写 catch**。`/api/fields`（handler 在 `server.mjs:1403`）也归这里——它服务的是文章 schema，属于 posts 域。
 
@@ -940,7 +940,7 @@ export const POST = {
 };
 ```
 
-- [ ] **Step 4: `server.mjs` 合成路由表**
+- [x] **Step 4: `server.mjs` 合成路由表**
 
 ```js
 import { GET as postsGET, POST as postsPOST } from "./src/posts/routes.mjs";
@@ -952,7 +952,7 @@ const POST_ROUTES = { ...postsPOST, ...repoPOST };
 
 `/api/images`（media 域）和 `/api/open`（editor 域）此刻还留在 `server.mjs`，Task 10 才抽走——本步只搬 posts 和 repo，别让一次 commit 动两个域。
 
-- [ ] **Step 5: 验证 + 提交**
+- [x] **Step 5: 验证 + 提交**
 
 Run: `node --test` → PASS
 Run: `node server.mjs` → 手工造一次冲突：开两个浏览器标签，A 改正文保存，B 不重载也保存。Expected: B 得到 409 且界面弹出"重载再看一遍 / 强行覆盖"两个选择（这条是 §5.2 第二道保险，必须实测）。
@@ -961,6 +961,17 @@ Run: `node server.mjs` → 手工造一次冲突：开两个浏览器标签，A 
 git add src/posts/routes.mjs src/repo/routes.mjs test/routes.test.mjs server.mjs
 git commit -m "refactor: posts 与 repo 路由各自成表，端点覆盖和错误形状都有测试钉住"
 ```
+
+**执行时记下的一处偏差 + 一个真踩到的坑**：Step 4 的合并表达式实际长这样——本任务还留在 `server.mjs` 里的三个 handler 得一起拼进去，否则它们从路由表里消失：
+
+```js
+const GET_ROUTES = { ...postsGET, ...repoGET, "/api/images": (req, res) => apiImages(res) };
+const POST_ROUTES = { ...postsPOST, ...repoPOST, "/api/open": apiOpen, "/api/build": apiBuild, /* … */ };
+```
+
+坑在 `apiImages`：它的签名是 `(res)`，而路由表回调拿到的是 `(req, res, query)`。第一版我写成 `"/api/images": apiImages`，`res` 位上进来的是 `req`，线上表现是 `/api/images` 500 `res.writeHead is not a function`，而且**前端整页看起来是空的**——`boot()` 用 `Promise.all([/api/posts, /api/images])`（`index.html:1198`），一个 reject 就让文章列表一行都不渲染，症状离病因隔了两个模块。`node --test` 抓不到（路由键集合是对的），是浏览器里看到的。Task 10 把它抽成 `media/routes.mjs` 时按标准签名写，这层适配就消失了。
+
+**Step 5 实测记录**（2026-11-04，scratch 实例 `BLOG_STUDIO_PORT=4325`，因为 4324 上跑着用户自己那个进程，没去动它）：浏览器打开 `http://127.0.0.1:4325/` 点进 `hello-world.md`（记下哈希 `02d64929…`），正文尾部加字让保存键可用；再用 curl 直接 POST 一次模拟"另一个标签已经写过"（磁盘变 `2c3b9b9d…`）；回浏览器点保存 → `POST /api/post` **409**，对话框 `#dlg-conflict` 打开，文案是"磁盘上现在这份的哈希是 2c3b9b9d3020…，你手上是 02d64929aa74…"，三个按钮 `重载再看一遍` / `强行覆盖` / `取消` 都在。点"重载再看一遍"窗关掉且不写盘。最后用工具自己的保存路径把正文改回原样，`git -C blog status --porcelain` 空。
 
 ---
 
