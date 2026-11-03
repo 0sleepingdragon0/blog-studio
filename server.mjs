@@ -8,23 +8,11 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { spawn } from "node:child_process";
-import { fileURLToPath } from "node:url";
 
-const HERE = path.dirname(fileURLToPath(import.meta.url));
-const WEB_DIR = path.join(HERE, "web");
-
-const BLOG_ROOT = fs.realpathSync(process.env.BLOG_ROOT || "D:\\服务器测试\\blog");
-const POSTS_DIR = path.join(BLOG_ROOT, "src", "content", "posts");
-const QUARANTINE_DIR = path.join(POSTS_DIR, "_quarantine");
-const DIST_DIR = path.join(BLOG_ROOT, "dist");
-const BUILD_MARK = path.join(DIST_DIR, ".blog-studio-build.json");
-const PUBLIC_DIR = path.join(BLOG_ROOT, "public");
-
-const HOST = "127.0.0.1";
-const PORT = Number(process.env.BLOG_STUDIO_PORT || 4324);
-const PAGES_PROJECT = "darknight";
-
-const EXT_RE = /\.(md|mdx)$/i;
+import {
+	BLOG_ROOT, POSTS_DIR, QUARANTINE_DIR, DIST_DIR, BUILD_MARK, PUBLIC_DIR,
+	WEB_DIR, HOST, PORT, PAGES_PROJECT, EXT_RE,
+} from "./src/config.mjs";
 
 // ---------------------------------------------------------------------------
 // 1. 字段表：src/content.config.ts 的 25 个字段，一个不多一个不少
