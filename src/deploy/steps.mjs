@@ -1,5 +1,5 @@
 // 构建 / 上传的步骤表：一步 = 一个要 spawn 的进程。参数怎么拼也在这里，pipeline 只按顺序喂给 runner。
-// 刻意不 import node:http——步骤表和传输层无关（依赖规则 2）。
+// 刻意不 import node 的 http 模块——步骤表和传输层无关（依赖规则 2）。
 import path from "node:path";
 
 import { BLOG_ROOT, PAGES_PROJECT } from "../config.mjs";

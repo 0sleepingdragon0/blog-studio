@@ -1,4 +1,4 @@
-// 文章域的服务层：纯对象进、纯对象出。不 import node:http，也不拿 res（依赖规则 2）。
+// 文章域的服务层：纯对象进、纯对象出。不 import node 的 http 模块，也不拿 res（依赖规则 2）。
 // 错误一律 throw，形状交给 posts/errors.mjs + http/respond.mjs 的 mapError——这一层里没有 sendJson。
 // 例外：spec §6 表里没枚举的那几种拒绝（409 已存在、422 自检不过）继续用 apiError(status,msg,extra)，
 // 因为它 mapError 出来的 {error} / {error,detail} 和重构前逐字一致，为它们再建一个类是空转。

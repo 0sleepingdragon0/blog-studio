@@ -1,5 +1,5 @@
 // 部署链的编排层：拿 HEAD / 看脏树 / 过门禁 / 逐步构建 / 上传 / 校验。
-// 这一层不 import node:http，也拿不到 res（依赖规则 2）——所有对外表达都走 emit 回调，
+// 这一层不 import node 的 http 模块，也拿不到 res（依赖规则 2）——所有对外表达都走 emit 回调，
 // 事件对象形状（verdict / gate / fallback / failed / result / done）与重构前逐字一致，前端在按 type 分发。
 import fs from "node:fs";
 import path from "node:path";

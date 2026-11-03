@@ -1,4 +1,4 @@
-// git 域的服务层：状态查询与提交编排。不 import node:http，错误一律 throw。
+// git 域的服务层：状态查询与提交编排。不 import node 的 http 模块，错误一律 throw。
 // 403 / 400 这类 plain { error } 的拒绝走 apiError——mapError 出来的形状和重构前逐字一致。
 import fs from "node:fs";
 import path from "node:path";
