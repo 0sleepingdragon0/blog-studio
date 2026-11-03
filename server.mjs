@@ -3,7 +3,6 @@
 // 真相在磁盘上的 .md 里，这里没有数据库。
 
 import http from "node:http";
-import net from "node:net";
 import fs from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
@@ -23,160 +22,20 @@ import { guard } from "./src/content/roundtrip.mjs";
 import { writeAtomically } from "./src/content/atomic-write.mjs";
 import { FIELDS, FIELD_MAP, FIELD_INDEX } from "./src/posts/schema.mjs";
 import { applyFields } from "./src/content/codec.mjs";
+import {
+	inside, resolvePost, realExisting, resolveAny, repoRel, slugFromName, validSlug,
+} from "./src/shared/paths.mjs";
+import {
+	binEntry, childEnv, runOnce, git, gitHead, gitPorcelain, gitBranch,
+} from "./src/shared/proc.mjs";
+import { portBusy } from "./src/shared/net.mjs";
 
 // schema 注入点：codec 不读全局字段表，靠这个参数拿。值全部来自 schema.mjs 的派生物，永不改写。
 const POST_CTX = { fields: FIELDS, byKey: FIELD_MAP, index: FIELD_INDEX };
 
 // ---------------------------------------------------------------------------
-// 3. 路径校验：拼绝对路径 → realpath → 断言仍在 BLOG_ROOT 内
+// 3. 正文统计与文章摘要
 // ---------------------------------------------------------------------------
-
-function inside(rootDir, target) {
-	const rel = path.relative(rootDir, target);
-	return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
-}
-
-function resolvePost(file) {
-	const name = String(file ?? "").trim();
-	if (!name) throw apiError(400, "缺少 file 参数");
-	if (!EXT_RE.test(name)) throw apiError(400, `只接受 .md / .mdx，收到 ${name}`);
-	const base = name.includes("/") || name.includes("\\") ? BLOG_ROOT : POSTS_DIR;
-	const target = realExisting(path.resolve(base, name), `文件不存在：${name}`);
-	if (!inside(BLOG_ROOT, target)) throw apiError(403, "路径越出了博客仓库");
-	if (inside(QUARANTINE_DIR, target)) throw apiError(403, "隔离区里的文件不能直接编辑，请先移回");
-	if (!inside(POSTS_DIR, target)) throw apiError(403, "这个文件不在 src/content/posts 里");
-	if (!fs.statSync(target).isFile()) throw apiError(404, "文件不存在");
-	return target;
-}
-
-function realExisting(absPath, notFoundMessage) {
-	try {
-		return fs.realpathSync(absPath);
-	} catch (err) {
-		if (err?.code === "ENOENT") throw apiError(404, notFoundMessage);
-		throw apiError(400, `这个路径读不出来：${String(err?.message || err)}`);
-	}
-}
-
-function resolveAny(file) {
-	const name = String(file ?? "").trim();
-	if (!name) throw apiError(400, "缺少 file 参数");
-	const base = path.isAbsolute(name) ? path.parse(name).root : BLOG_ROOT;
-	const target = realExisting(path.resolve(base, name), `文件不存在：${name}`);
-	if (!inside(BLOG_ROOT, target)) throw apiError(403, "路径越出了博客仓库");
-	if (inside(QUARANTINE_DIR, target)) throw apiError(403, "隔离区里的文件不通过这里打开");
-	if (!fs.statSync(target).isFile()) throw apiError(400, "这不是一个文件");
-	return target;
-}
-
-function repoRel(absPath) {
-	return path.relative(BLOG_ROOT, absPath).split(path.sep).join("/");
-}
-
-function slugFromName(name) {
-	const base = path.basename(String(name ?? ""));
-	const m = EXT_RE.exec(base);
-	if (m) {
-		const ext = m[1].toLowerCase() === "mdx" ? ".mdx" : ".md";
-		return { slug: base.slice(0, base.length - m[0].length), ext, file: base.slice(0, base.length - m[0].length) + ext };
-	}
-	return { slug: base, ext: ".md", file: `${base}.md` };
-}
-
-function validSlug(slug) {
-	if (!/^[a-z0-9][a-z0-9._-]*$/.test(slug)) {
-		throw apiError(400, "文件名只能用一个小写字母或数字开头，后接小写字母、数字、点、连字符、下划线");
-	}
-}
-
-// ---------------------------------------------------------------------------
-// 4. 进程调用：一律 shell:false + 参数数组（路径含中文，走 shell 再吃一次编码）
-// ---------------------------------------------------------------------------
-
-const BIN_CACHE = new Map();
-
-function binEntry(pkg) {
-	if (BIN_CACHE.has(pkg)) return BIN_CACHE.get(pkg);
-	const pkgDir = path.join(BLOG_ROOT, "node_modules", pkg);
-	const pkgJson = JSON.parse(fs.readFileSync(path.join(pkgDir, "package.json"), "utf8"));
-	const target =
-		typeof pkgJson.bin === "string"
-			? pkgJson.bin
-			: (pkgJson.bin[pkg] ?? pkgJson.bin[pkg.replace(/^@.*\//, "")] ?? Object.values(pkgJson.bin)[0]);
-	const entry = fs.realpathSync(path.resolve(pkgDir, target.replace(/^\.\//, "")));
-	BIN_CACHE.set(pkg, entry);
-	return entry;
-}
-
-function childEnv() {
-	return {
-		...process.env,
-		NO_COLOR: "1",
-		FORCE_COLOR: "0",
-		ASTRO_TELEMETRY_DISABLED: "1",
-	};
-}
-
-function runOnce(cmd, args, opts = {}) {
-	return new Promise((resolve) => {
-		let child;
-		try {
-			child = spawn(cmd, args, {
-				cwd: BLOG_ROOT,
-				shell: false,
-				env: childEnv(),
-				windowsHide: true,
-			});
-		} catch (err) {
-			resolve({ code: -1, stdout: "", stderr: String(err?.message || err), signal: null });
-			return;
-		}
-		let stdout = "";
-		let stderr = "";
-		child.stdout?.on("data", (b) => {
-			stdout += b.toString("utf8");
-			opts.onData?.("stdout", b.toString("utf8"));
-		});
-		child.stderr?.on("data", (b) => {
-			stderr += b.toString("utf8");
-			opts.onData?.("stderr", b.toString("utf8"));
-		});
-		child.on("error", (err) => {
-			stderr += String(err?.message || err);
-			resolve({ code: -1, stdout, stderr, signal: null, spawnError: err });
-		});
-		child.on("close", (code, signal) => resolve({ code, stdout, stderr, signal }));
-		if (opts.signal) {
-			if (opts.signal.aborted) child.kill();
-			else opts.signal.addEventListener("abort", () => child.kill());
-		}
-	});
-}
-
-function git(...args) {
-	return runOnce("git", ["-c", "core.quotepath=false", ...args]);
-}
-
-async function gitHead() {
-	const r = await git("rev-parse", "HEAD");
-	if (r.code !== 0) throw apiError(500, `git rev-parse HEAD 失败：${r.stderr.trim()}`);
-	return r.stdout.trim();
-}
-
-async function gitPorcelain() {
-	const r = await git("status", "--porcelain");
-	if (r.code !== 0) throw apiError(500, `git status 失败：${r.stderr.trim()}`);
-	return r.stdout
-		.split("\n")
-		.map((line) => line.replace(/\r$/, ""))
-		.filter((line) => line.trim() !== "")
-		.map((line) => ({ xy: line.slice(0, 2).trim(), path: line.slice(3).trim() }));
-}
-
-async function gitBranch() {
-	const r = await git("rev-parse", "--abbrev-ref", "HEAD");
-	return r.code === 0 ? r.stdout.trim() : "(未知)";
-}
 
 function wordCount(body) {
 	const stripped = body.replace(/```[\s\S]*?```/g, " ").replace(/<[^>]+>/g, " ");
@@ -223,7 +82,7 @@ function listPostFiles() {
 }
 
 // ---------------------------------------------------------------------------
-// 6. 编辑器逃生口
+// 4. 编辑器逃生口
 // ---------------------------------------------------------------------------
 
 let CODE_EXE = null;
@@ -252,7 +111,7 @@ function findCodeExe() {
 }
 
 // ---------------------------------------------------------------------------
-// 7. 读接口
+// 5. 读接口
 // ---------------------------------------------------------------------------
 
 async function apiPosts(res) {
@@ -340,7 +199,7 @@ async function apiGitStatus(res) {
 }
 
 // ---------------------------------------------------------------------------
-// 8. 写接口
+// 6. 写接口
 // ---------------------------------------------------------------------------
 
 async function apiSavePost(req, res) {
@@ -552,7 +411,7 @@ async function apiOpen(req, res, query) {
 }
 
 // ---------------------------------------------------------------------------
-// 9. 构建 / 部署
+// 7. 构建 / 部署
 // ---------------------------------------------------------------------------
 
 const BUILD_STEPS = [
@@ -883,27 +742,12 @@ async function apiDev(req, res) {
 	res.on("error", kill);
 }
 
-function portBusy(port) {
-	return new Promise((resolve) => {
-		const s = net.connect(port, HOST);
-		s.on("connect", () => {
-			s.destroy();
-			resolve(true);
-		});
-		s.on("error", () => resolve(false));
-		s.setTimeout(1500, () => {
-			s.destroy();
-			resolve(false);
-		});
-	});
-}
-
 async function apiFields(res) {
 	sendJson(res, 200, { fields: FIELDS.map((f) => ({ ...f })), count: FIELDS.length });
 }
 
 // ---------------------------------------------------------------------------
-// 10. 路由
+// 8. 路由
 // ---------------------------------------------------------------------------
 
 const GET_ROUTES = {
