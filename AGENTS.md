@@ -2,15 +2,15 @@
 
 给在这个仓库里干活的 agent 的操作手册。**这里只放"不知道就会做错"的东西**，设计细节在 `SPEC.md` / `BLOG-FACTS.md` / `ROADMAP.md`，不要复制粘贴过来。
 
-## 当前状态（2026-11-03 核实）
+## 当前状态（2026-11-04 核实）
 
-**代码已经写完并实跑过一轮**：`server.mjs`（约 1500 行，单文件后端）+ `web/index.html`（单文件前端），零 npm 依赖，本文件夹里没有 `node_modules`。界面起在 `http://127.0.0.1:4324`。
+**代码已经写完、实跑过一轮、并完成目录重构**：`server.mjs` 只剩 4 行启动器，逻辑全在 `src/` 下按功能域分目录（`config` / `content` / `posts` / `repo` / `media` / `editor` / `deploy` / `http` / `shared`），入口是 `src/main.mjs`；前端 `web/index.html` 只剩骨架，逻辑在 `web/js/`（api / state / markdown / form / toast / log / gates / boot + `panels/` 四面板）。回归测试在 `test/`，`node --test` 跑。零 npm 依赖，本文件夹里没有 `node_modules`。界面起在 `http://127.0.0.1:4324`。
 
 `SPEC.md` §7 那 7 条**全部实跑通过**（2026-11-03）。第 4 条真部署已用户点头后跑完：HEAD `bf339cc8` → 六步构建退出码全 0 → `wrangler pages deploy` 0 → 本次部署 URL `https://00ee343d.darknight-alp.pages.dev`，`darknight.website` 上取到的字节和新 `dist/` 一致，IndexNow 重推 `20 条 URL → 200 OK`。真实部署过一遍之后修掉两个 bug：`wrangler whoami` 的 spawn 少了 `process.execPath`（报成"登录有问题"，误导），和 `deployUrl()` 的正则按"hex + 短横线"找（实际是 hex + 点，见 `BLOG-FACTS.md` §4）。
 
 改东西要知道的三件事：
 
-- 前端是每次请求从磁盘重读 `web/index.html`（响应带 `no-store`），**改完刷新浏览器就生效，不用重启**；改 `server.mjs` 必须重启进程。
+- 前端是每次请求从磁盘重读（响应带 `no-store`），**改 `web/` 下任何文件刷新浏览器就生效，不用重启**；改 `src/` 下任何文件必须重启进程。
 - 界面上的"演练（不动线上）"走 `dryRun`，只发一条 `verdict`，不构建不上传——验证门禁逻辑用它，别拿真部署试。
 - 部署往 `dist/.blog-studio-build.json` 写标记，删掉它快路径就必须被拒（§5.4）；这个文件在 `blog/` 的 gitignore 里，不会脏树。
 
@@ -62,6 +62,7 @@ D:\服务器测试\
 6. **frontmatter 解析只支持文档里写明的那个子集**（标量 / 带引号字符串 / 布尔 / 单行数组 / `YYYY-MM-DD`）。不支持多行串、锚点、注释、嵌套对象——解析不了就拒写，**绝不猜着写**。
 7. 带 `file` 参数的接口共用一个路径校验函数：拼绝对路径 → `realpath` → 断言仍在 `BLOG_ROOT` 内。`/api/open` 是任意外部命令执行的口子，不能省。
 8. `src/content/spec/` 那 4 个固定页本期不进界面，但 schema 空 ≠ 可以丢 `title`（实测 4 个都写了）。要重写它们时 §5.2 照样跑。
+9. 依赖方向四条规则：`routes.mjs` 不出现 `fs`/`spawn`/`git`；`service` 不 import `node:http`、不拿 `req`/`res`；`content/` 不 import 博客路径（schema 走参数注入）；`shared/` 只放"被 ≥2 个域用且无业务语义"的东西（字段表、门禁、构建标记、部署 URL 正则**一律不许进**）。
 
 ## 会骗你的四件事
 
@@ -76,7 +77,7 @@ D:\服务器测试\
 
 ## 完成定义
 
-按 `SPEC.md` §7 那 7 条逐条实跑，特别是第 3 条回归门禁（改 `hello-world.md` 正文一个字，`git diff` 里 frontmatter 必须一行为都不动）和第 6 条（删掉构建标记后快路径必须被拒）。**不写测试文件**——正确性靠这 7 条实际验收，round-trip 已内嵌在保存路径上。
+按 `SPEC.md` §7 那 7 条逐条实跑，特别是第 3 条回归门禁（改 `hello-world.md` 正文一个字，`git diff` 里 frontmatter 必须一行为都不动）和第 6 条（删掉构建标记后快路径必须被拒）。`node --test` 回归（round-trip 门禁、路径越界、`safeHref`、快路径矩阵）是快查手段，**完成定义仍是那 7 条人工验收**。
 
 上线渠道只有 Cloudflare Pages（项目 `darknight`，生产 URL `https://darknight-alp.pages.dev`，域名 `https://darknight.website`）。阿里云 ECS **2026-11-03 已下线**：`server` 这个 git remote 还留在配置里但已经死了——别碰、别提、别"顺手恢复"。
 

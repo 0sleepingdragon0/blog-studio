@@ -173,7 +173,7 @@ frontmatter 表单按 25 个字段分三档：
 4. 部署 → 每一步日志有退出码 → `https://darknight.website` 能取到新内容 → IndexNow 返回 200 或 202。
 5. 手动造一个脏树（改一个文件不提交）→ 点部署必须被阻断并给三个选项，而不是直接开始构建。
 6. 删掉 `dist/.blog-studio-build.json`（或手动 `astro build` 一次造出没有标记的 `dist/`）→ 点快路径必须被拒并说明原因，自动转完整构建。这条验证 §5.4 的判断不是摆设。
-7. 关掉服务，`blog-studio/` 里除几份 `.md` 和两个代码文件（`server.mjs` + `web\index.html`）外没有别的东西，`node_modules` 一个不装。
+7. 关掉服务，`blog-studio/` 里除 `.md` 文档、`src/`、`web/`、`test/`、`docs/` 外没有别的东西，`node_modules` 一个不装。
 
 ---
 
@@ -198,4 +198,4 @@ frontmatter 表单按 25 个字段分三档：
 
 解析层先写，因为 §5.2 那个 round-trip 校验是其余一切的前提。
 
-不写测试文件。这个工具的正确性靠第 7 节那 7 条实际验收来保证，比给一个 UI 写单元测试有用；唯一值得自动化的就是 round-trip，而它已经内嵌成保存路径上的强制校验了。
+有 `node --test` 回归（内置 runner，零依赖），覆盖 round-trip 门禁、YAML 子集边界、路径越界、`safeHref`、快路径门禁矩阵。**但第 7 节那 7 条人工验收才是完成定义**——测试绿不等于做完，真实部署和界面行为只有跑一遍才算数。

@@ -9,10 +9,13 @@
 | 文件 | 是什么 | 什么时候看 |
 |---|---|---|
 | `SPEC.md` | 本期要做的东西：目标、架构、接口、验收标准 | 想知道"做完长什么样" |
-| `ROADMAP.md` | 以后可以加的方向，每条写了触发条件 | 本期做完想加功能 |
+| `ROADMAP.md` | 以后可以加的方向，每条写了触发条件，附"每条落在哪个目录"归属表 | 本期做完想加功能 |
 | `BLOG-FACTS.md` | 博客仓库的事实清单：路径、字段、构建链、已知的坑 | 写代码时当参照，别再重新摸一遍仓库 |
-| `server.mjs` | 后端 + 全部逻辑：frontmatter 解析 / round-trip 门禁 / 读写接口 / 构建部署。单文件，零 npm 依赖 | 想改行为、加接口 |
-| `web/index.html` | 前端，单文件（HTML + CSS + 原生 JS，没框架） | 想改界面 |
+| `server.mjs` | 启动器（4 行），逻辑全在 `src/` | 想跑起来 |
+| `src/` | 后端，按功能域分目录（`config` / `content` / `posts` / `repo` / `media` / `editor` / `deploy` / `http` / `shared`），入口 `src/main.mjs`。零 npm 依赖 | 想改行为、加接口 |
+| `web/` | 前端：`index.html` 只剩骨架，CSS 在 `web/css/`，JS 模块在 `web/js/`（原生 ESM，没框架） | 想改界面 |
+| `test/` | `node --test` 回归：round-trip 门禁、YAML 子集边界、路径越界、`safeHref`、快路径门禁矩阵 | 改完核心逻辑后快查 |
+| `docs/` | 设计 spec 与实施计划（`docs/superpowers/`） | 想知道当初为什么这么拆 |
 
 ## 和 blog/ 的关系
 
@@ -33,3 +36,5 @@ node D:/服务器测试/blog-studio/server.mjs
 ```
 
 然后浏览器打开 `http://127.0.0.1:4324`。零 npm 依赖，不需要 `install`。
+
+跑回归测试：`node --test`（在 `blog-studio/` 目录下直接跑；`node --test test/` 这种写法实测失败）。

@@ -117,10 +117,29 @@
 
 ---
 
-## 加功能时的三条约定
+## 每条落在哪个目录
 
-这三条是给以后的自己（或下一个会话）的，避免加着加着把工具变成另一个上游 Post Studio：
+这是 2026-11 目录重构时定下的归属表（约定，不建空文件）。加功能前先对表，别让两个域互相 import。
+
+| ROADMAP | 落在哪 | 动什么 |
+|---|---|---|
+| A 草稿转正 | `posts/service.mjs` 加 `promote()` + `posts/routes.mjs` 一个端点 + `panels/editor.mjs` 一个按钮 | 无新目录 |
+| A2 固定页 | 新 `src/spec-pages/`，复用 `content/`，`ctx.schema` 传 `{fields:[title]}` | §7 改动 1 的收益兑现处；§5.2 门禁**照样必须跑** |
+| B 配图流水线 | 扩 `src/media/`，`sharp` 从 `blog/node_modules` 拿 | `imageColor` 只能当建议值，不许覆盖手调值 |
+| C 部署回滚 | `src/deploy/` 加步骤 + 新增 `src/deploy/cloudflare.mjs` | pipeline 加阶段 |
+| D 友链管理 | 新 `src/friends/`，spawn 现成三个脚本 | 新目录 |
+| E 配置表单 | 新 `src/config-forms/` + `content/` 下挂 TS codec | codec 契约的第二个实现 |
+| F 数据面板 | 新 `src/stats/`，历史写 `blog-studio/history/deploy.json` | 不进博客仓库 |
+| G 搜索引擎补齐 | 扩 `src/deploy/` 的 indexnow + 新 `src/search/` | |
+| H 上游主题更新 | **不做成 GUI**，做成检查清单脚本 | 明确不占结构 |
+
+---
+
+## 加功能时的四条约定
+
+这几条是给以后的自己（或下一个会话）的，避免加着加着把工具变成另一个上游 Post Studio：
 
 1. **任何写文件的动作，都必须过 `SPEC.md` §5.2 那个 round-trip 校验。** 加新字段、加新文件类型都一样——不许出现"这个键我没渲染，写的时候就没了"。上游那个 bug 就是这么来的。
 2. **工具继续零依赖。** 需要重活（图像、压缩）时，用博客仓库里已有的 `node_modules`，别给 blog-studio 自己装包。它的价值就在于哪天环境崩了还能打开。
 3. **绝不新增"真删"。** 移除东西一律走 `_quarantine/`。这条不给配置项、不商量。
+4. **动 `src/` 之前先看上面那张归属表。** 新功能要跨两个域（比如 B 配图流水线要同时动 `media/` 和 `posts/`），就在表里新开一行写清楚归属，别让两个域互相 import。
