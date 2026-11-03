@@ -15,7 +15,6 @@
 | `src/` | 后端，按功能域分目录（`config` / `content` / `posts` / `repo` / `media` / `editor` / `deploy` / `http` / `shared`），入口 `src/main.mjs`。零 npm 依赖 | 想改行为、加接口 |
 | `web/` | 前端：`index.html` 只剩骨架，CSS 在 `web/css/`，JS 模块在 `web/js/`（原生 ESM，没框架） | 想改界面 |
 | `test/` | `node --test` 回归：round-trip 门禁、YAML 子集边界、路径越界、`safeHref`、快路径门禁矩阵 | 改完核心逻辑后快查 |
-| `docs/` | 设计 spec 与实施计划（`docs/superpowers/`） | 想知道当初为什么这么拆 |
 
 ## 和 blog/ 的关系
 

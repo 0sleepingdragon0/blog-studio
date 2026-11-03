@@ -173,7 +173,7 @@ frontmatter 表单按 25 个字段分三档：
 4. 部署 → 每一步日志有退出码 → `https://darknight.website` 能取到新内容 → IndexNow 返回 200 或 202。
 5. 手动造一个脏树（改一个文件不提交）→ 点部署必须被阻断并给三个选项，而不是直接开始构建。
 6. 删掉 `dist/.blog-studio-build.json`（或手动 `astro build` 一次造出没有标记的 `dist/`）→ 点快路径必须被拒并说明原因，自动转完整构建。这条验证 §5.4 的判断不是摆设。
-7. 关掉服务，`blog-studio/` 里除 `.md` 文档、`src/`、`web/`、`test/`、`docs/` 外没有别的东西，`node_modules` 一个不装。
+7. 关掉服务，`blog-studio/` 里除 `.md` 文档、`src/`、`web/`、`test/` 外没有别的东西，`node_modules` 一个不装。
 
 ---
 
