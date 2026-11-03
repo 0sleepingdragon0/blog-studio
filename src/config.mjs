@@ -10,9 +10,13 @@ export const WEB_DIR = path.join(REPO_DIR, "web");
 export const BLOG_ROOT = process.env.BLOG_ROOT || "D:\\服务器测试\\blog";
 export const POSTS_DIR = path.join(BLOG_ROOT, "src", "content", "posts");
 export const QUARANTINE_DIR = path.join(POSTS_DIR, "_quarantine");
+export const SPEC_DIR = path.join(BLOG_ROOT, "src", "content", "spec");
 export const DIST_DIR = path.join(BLOG_ROOT, "dist");
 export const BUILD_MARK = path.join(DIST_DIR, ".blog-studio-build.json");
 export const PUBLIC_DIR = path.join(BLOG_ROOT, "public");
+// 工具自己的运行时数据（ROADMAP F）：部署历史，不进博客仓库，gitignore 掉。
+export const HISTORY_DIR = path.join(REPO_DIR, "history");
+export const HISTORY_FILE = path.join(HISTORY_DIR, "deploy.json");
 
 export const HOST = "127.0.0.1";
 export const PORT = Number(process.env.BLOG_STUDIO_PORT || 4324);
