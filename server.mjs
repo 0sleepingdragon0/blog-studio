@@ -8,23 +8,20 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 
 import {
-	BLOG_ROOT, POSTS_DIR, DIST_DIR, PUBLIC_DIR,
+	BLOG_ROOT, POSTS_DIR, PUBLIC_DIR,
 	WEB_DIR, HOST, PORT,
 } from "./src/config.mjs";
 import {
-	apiError, sendJson, sseOpen, sseSend, readBody, mapError,
+	apiError, sendJson, sseSend, readBody, mapError,
 } from "./src/http/respond.mjs";
 import { FIELDS } from "./src/posts/schema.mjs";
 import * as postsService from "./src/posts/service.mjs";
 import { GET as postsGET, POST as postsPOST } from "./src/posts/routes.mjs";
 import { GET as repoGET, POST as repoPOST } from "./src/repo/routes.mjs";
-import { inside, resolveAny, repoRel } from "./src/shared/paths.mjs";
-import {
-	binEntry, childEnv, runOnce, git, gitHead, gitPorcelain,
-} from "./src/shared/proc.mjs";
+import { POST as deployPOST } from "./src/deploy/routes.mjs";
+import { resolveAny, repoRel } from "./src/shared/paths.mjs";
+import { childEnv, gitHead } from "./src/shared/proc.mjs";
 import { portBusy } from "./src/shared/net.mjs";
-import { BUILD_STEPS, UPLOAD_STEP, INDEXNOW_STEP, DEV_STEP, stepArgs } from "./src/deploy/steps.mjs";
-import { writeMark, readMark, fastPathReason } from "./src/deploy/build-mark.mjs";
 
 // ---------------------------------------------------------------------------
 // 3. 编辑器可执行文件探测
@@ -95,285 +92,6 @@ async function apiOpen(req, res, query) {
 }
 
 // ---------------------------------------------------------------------------
-// 5. 构建 / 部署
-// ---------------------------------------------------------------------------
-// 步骤表与构建标记已抽到 src/deploy/；runner / pipeline / 锁还没搬（本 commit 只做纯搬迁）。
-
-let busy = null;
-
-function streamLine(res, step, stream, text, code) {
-	sseSend(res, { step, stream, text, code: code ?? null });
-}
-
-function makeStreamer(res, label) {
-	let pending = "";
-	return (stream, chunk) => {
-		pending += chunk;
-		const lines = pending.split("\n");
-		pending = lines.pop() ?? "";
-		for (const line of lines) {
-			const clean = line.replace(/\r$/, "");
-			if (clean.trim() !== "") streamLine(res, label, stream, clean);
-		}
-	};
-}
-
-async function runStep(res, step) {
-	const started = Date.now();
-	let args;
-	try {
-		args = stepArgs(step);
-	} catch (err) {
-		sseSend(res, {
-			type: "failed",
-			step: step.label,
-			code: null,
-			text: `找不到要执行的入口（${step.pkg || step.script}）：${String(err?.message || err)}`,
-		});
-		return { code: -1, stdout: "", stderr: "", ms: 0 };
-	}
-	streamLine(res, step.label, "start", `$ node ${args.join(" ")}`);
-	const r = await runOnce(process.execPath, args, { onData: makeStreamer(res, step.label) });
-	const ms = Date.now() - started;
-	streamLine(res, step.label, "done", `退出码 ${r.code} · ${(ms / 1000).toFixed(1)} s`, r.code);
-	return { ...r, ms };
-}
-
-async function runBuildSteps(res) {
-	for (const step of BUILD_STEPS) {
-		const r = await runStep(res, step);
-		if (r.code !== 0) {
-			sseSend(res, { type: "failed", step: step.label, code: r.code, text: `${step.label} 失败，后面的步骤不跑了` });
-			return false;
-		}
-	}
-	return true;
-}
-
-function deployUrl(text) {
-	const hits = [...String(text).matchAll(/https:\/\/[a-z0-9.-]+\.pages\.dev/gi)].map((m) => m[0]);
-	if (!hits.length) return null;
-	// 实测 2026-11-03：本次部署的独立 URL 是 `https://00ee343d.darknight-alp.pages.dev`——
-	// 前缀是 8 位 hex + 一个点，不是 hex-短横线。生产别名 `darknight-alp.pages.dev` 没有 hex 前缀。
-	const perDeployment = hits.filter((u) => /^https:\/\/[0-9a-f]{6,14}\./i.test(u));
-	return (perDeployment.length ? perDeployment : hits).at(-1);
-}
-
-async function apiDeploy(req, res, opts = {}) {
-	const payload = await readBody(req);
-	const { force = false } = payload;
-	const mode = opts.mode === "fast" ? "fast" : "full";
-	const head = await gitHead();
-	const dirty = await gitPorcelain();
-
-	sseOpen(res);
-	if (busy) {
-		sseSend(res, { type: "failed", step: "门禁", code: null, text: `已经有一个任务在跑：${busy}` });
-		res.end();
-		return;
-	}
-	busy = mode === "fast" ? "快路径部署" : "部署";
-	let copied = [];
-	try {
-		if (payload.dryRun) {
-			const reason = mode === "fast" ? await fastPathReason(head, dirty) : null;
-			sseSend(res, {
-				type: "verdict",
-				step: "演练",
-				code: 0,
-				text:
-					mode === "fast"
-						? reason
-							? `快路径不可用：${reason}`
-							: "快路径可用：dist 与当前 HEAD 对得上，只动过 public/"
-						: "完整部署可用（演练模式不构建、不上传）",
-				dirty,
-				reason,
-				head,
-				buildMark: readMark(),
-			});
-			return;
-		}
-		if (!force && dirty.length) {
-			sseSend(res, { type: "gate", step: "脏树门禁", code: null, text: `工作区有 ${dirty.length} 处未提交改动`, dirty });
-			return;
-		}
-		if (force && dirty.length) {
-			streamLine(res, "脏树门禁", "note", `你选了带着 ${dirty.length} 处未提交改动部署`);
-		}
-
-		const who = await runOnce(process.execPath, [binEntry("wrangler"), "whoami"]);
-		if (who.code !== 0) {
-			const spawnBroke = Boolean(who.spawnError);
-			sseSend(res, {
-				type: "failed",
-				step: "wrangler whoami",
-				code: who.code,
-				text: spawnBroke
-					? `wrangler 没起来（${(who.stderr || "").trim()}）——这是工具的 spawn 问题，不是登录态问题。入口：${binEntry("wrangler")}`
-					: `wrangler 登录态有问题，先去 Cloudflare 重新登录（wrangler login）再部署。\n${(who.stderr || who.stdout).trim()}`,
-			});
-			return;
-		}
-		streamLine(res, "wrangler whoami", "done", "退出码 0 · 登录态可用", 0);
-
-		if (mode === "fast") {
-			const reason = await fastPathReason(head, dirty);
-			if (reason) {
-				streamLine(res, "快路径门禁", "note", `快路径被拒绝：${reason}`);
-				sseSend(res, { type: "fallback", step: "快路径门禁", code: null, text: `快路径不可用（${reason}），改走完整构建` });
-				if (!(await runBuildSteps(res))) return;
-				await writeMark(head, "full");
-			} else {
-				copied = await copyPublicFiles(res, payload.files);
-				if (!copied.length) {
-					sseSend(res, { type: "failed", step: "快路径", code: null, text: "public/ 里没有要拷贝的改动，走完整构建更安全" });
-					return;
-				}
-				await writeMark(head, "fast", copied);
-			}
-		} else {
-			if (!(await runBuildSteps(res))) return;
-			await writeMark(head, "full");
-		}
-
-		const up = await runStep(res, UPLOAD_STEP);
-		if (up.code !== 0) {
-			sseSend(res, { type: "failed", step: UPLOAD_STEP.label, code: up.code, text: "上传失败" });
-			return;
-		}
-		const url = deployUrl(up.stdout + up.stderr);
-		sseSend(res, {
-			type: "result",
-			step: "Pages",
-			code: 0,
-			text: `本次部署 URL ${url || "(没从日志里认出来)"}`,
-			url,
-			head,
-			copied,
-		});
-		streamLine(res, "收尾", "note", `HEAD ${head}`);
-		if (url) {
-			const probe = await fetchWithTimeout(`${url}/robots.txt`);
-			streamLine(
-				res,
-				"校验",
-				"note",
-				probe.ok
-					? `${url}/robots.txt → HTTP ${probe.status}（本次部署的 URL 已经生效；域名 darknight.website 那层可能还要几秒）`
-					: `取 ${url}/robots.txt 失败：${probe.error || `HTTP ${probe.status}`}`,
-			);
-			const domain = await fetchWithTimeout(`https://darknight.website/`);
-			streamLine(
-				res,
-				"校验",
-				"note",
-				`域名 darknight.website → HTTP ${domain.status}${domain.ok ? "（公网可达）" : `：${domain.error || ""}`}`,
-			);
-		}
-		sseSend(res, { type: "done", step: "部署", code: 0, text: "完成", head, url });
-	} finally {
-		busy = null;
-		res.end();
-	}
-}
-
-async function copyPublicFiles(res, files) {
-	const list = Array.isArray(files) ? files : [];
-	const done = [];
-	for (const f of list) {
-		const rel = String(f).trim().replace(/\\/g, "/");
-		if (!rel.startsWith("public/")) {
-			streamLine(res, "拷贝", "note", `跳过不在 public/ 里的路径：${rel}`);
-			continue;
-		}
-		const abs = fs.realpathSync(path.resolve(BLOG_ROOT, rel));
-		if (!inside(PUBLIC_DIR, abs)) {
-			streamLine(res, "拷贝", "note", `跳过越出 public/ 的路径：${rel}`);
-			continue;
-		}
-		const dest = path.join(DIST_DIR, path.relative(PUBLIC_DIR, abs));
-		fs.mkdirSync(path.dirname(dest), { recursive: true });
-		fs.copyFileSync(abs, dest);
-		const label = rel.replace(/^public\//, "");
-		done.push(label);
-		streamLine(res, "拷贝", "stdout", `${label} → dist/${label}`);
-	}
-	return done;
-}
-
-async function fetchWithTimeout(url, ms = 15000) {
-	try {
-		const res = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(ms) });
-		return { ok: res.ok, status: res.status };
-	} catch (err) {
-		return { ok: false, status: 0, error: String(err?.message || err) };
-	}
-}
-
-async function apiBuild(req, res) {
-	const head = await gitHead();
-	sseOpen(res);
-	if (busy) {
-		sseSend(res, { type: "failed", step: "门禁", code: null, text: `已经有一个任务在跑：${busy}` });
-		res.end();
-		return;
-	}
-	busy = "构建";
-	try {
-		if (await runBuildSteps(res)) {
-			await writeMark(head);
-			sseSend(res, { type: "done", step: "构建", code: 0, text: `构建完成，标记已写入 dist/.blog-studio-build.json`, head });
-		}
-	} finally {
-		busy = null;
-		res.end();
-	}
-}
-
-async function apiIndexNow(req, res) {
-	sseOpen(res);
-	const head = await gitHead();
-	const step = INDEXNOW_STEP;
-	const r = await runStep(res, step);
-	if (r.code !== 0) {
-		sseSend(res, { type: "failed", step: "indexnow", code: r.code, text: "推送失败" });
-	} else {
-		sseSend(res, { type: "done", step: "indexnow", code: 0, text: "推送完成", head });
-	}
-	res.end();
-}
-
-async function apiDev(req, res) {
-	sseOpen(res);
-	const probe = await portBusy(4321);
-	if (probe) {
-		streamLine(res, "astro dev", "note", "4321 已经在听了，直接打开 http://127.0.0.1:4321 就行（可能是别的 astro dev 进程）");
-		res.end();
-		return;
-	}
-	const step = DEV_STEP;
-	const args = stepArgs(step);
-	streamLine(res, step.label, "start", `$ node ${args.join(" ")}`);
-	const child = spawn(process.execPath, args, { cwd: BLOG_ROOT, shell: false, env: childEnv(), windowsHide: true });
-	const onData = makeStreamer(res, step.label);
-	child.stdout.on("data", (b) => onData("stdout", b.toString("utf8")));
-	child.stderr.on("data", (b) => onData("stderr", b.toString("utf8")));
-	child.on("error", (err) => streamLine(res, step.label, "stderr", String(err?.message || err)));
-	child.on("close", (code) => {
-		sseSend(res, { type: "done", step: step.label, code, text: `astro dev 退出，退出码 ${code}` });
-		res.end();
-	});
-	const kill = () => {
-		try {
-			child.kill();
-		} catch {}
-	};
-	res.on("close", kill);
-	res.on("error", kill);
-}
-
-// ---------------------------------------------------------------------------
 // 6. 路由
 // ---------------------------------------------------------------------------
 
@@ -383,12 +101,8 @@ const GET_ROUTES = { ...postsGET, ...repoGET, "/api/images": (req, res) => apiIm
 const POST_ROUTES = {
 	...postsPOST,
 	...repoPOST,
+	...deployPOST,
 	"/api/open": apiOpen,
-	"/api/build": apiBuild,
-	"/api/deploy": (req, res) => apiDeploy(req, res, { mode: "full" }),
-	"/api/deploy/fast": (req, res) => apiDeploy(req, res, { mode: "fast" }),
-	"/api/indexnow": apiIndexNow,
-	"/api/dev": apiDev,
 };
 
 async function serveIndex(res) {
