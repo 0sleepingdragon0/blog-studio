@@ -152,6 +152,8 @@ node scripts/indexnow.mjs                ← 实测可用，20 条 URL，返回 
 | python | 不在 PATH |
 | `code` CLI | **在 PATH**：`/d/Microsoft VS Code/bin/code` —— "在编辑器里打开文件"这个逃生口直接能用。spawn 时别走这个 shim，实测真身是 `D:\Microsoft VS Code\Code.exe`；`spawn(Code.exe, [绝对路径], { shell:false, detached:true })` 实测 2026-11-03 起得来进程，接口回 `{ ok:true, editor:"D:\\Microsoft VS Code\\Code.exe" }` |
 | 平台 | win32，Git Bash。工作区路径含中文（`D:\服务器测试`），`spawn` 必须 `shell:false` + 参数数组 |
+| win32 的 `path.isAbsolute` | **把 `"/x"` 也认成绝对路径**（POSIX 风格斜杠开头全中）。实测 2026-11-04：静态服务的 URL pathname 必以 `/` 开头，不先剥掉它再判绝对性，所有正常请求都会被当越界拒掉——重构计划的参考实现就栽在这。落点 `src/http/static.mjs` 的 `resolveStaticPath` |
+| `node --test` 用法 | 裸跑 `node --test` 全绿；`node --test test/` 实测 2026-11-04 失败（把 `test` 当测试文件跑）。README 已注明 |
 | 上游编辑器端口 | 4323。blog-studio 用 **4324** |
 | `astro dev` | 4321 |
 
