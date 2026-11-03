@@ -19,6 +19,7 @@ export function bind(deps) {
 	showConflict = deps.showConflict;
 
 	$("#btn-save").onclick = () => savePost(false);
+	$("#btn-promote").onclick = () => promotePost();
 	$("#btn-open-file").onclick = () => {
 		if (!S.file) return;
 		wrap(() => postJSON("/api/open?file=" + encodeURIComponent(S.file)), "已在 VS Code 里打开");
@@ -60,6 +61,7 @@ export function onEdit() {
 	const dirty = snapshot() !== S.loadedSnapshot;
 	$("#btn-save").disabled = !dirty || !S.file || S.running;
 	$("#save-state").textContent = dirty ? "未保存" : S.file ? "已同步" : "";
+	$("#btn-promote").classList.toggle("hidden", !(S.file && S.data.draft === true));
 	if ($("#preview").classList.contains("hidden") === false) renderPreview();
 }
 
@@ -134,6 +136,36 @@ export async function savePost(force) {
 	await loadPosts();
 	await loadGit();
 	wordInfo();
+	onEdit();
+}
+
+/** 草稿转正（ROADMAP A）。表单有未保存改动时先拒——promote 后整篇重载，会把改动悄悄丢掉。 */
+async function promotePost() {
+	if (!S.file || S.data.draft !== true) return;
+	if (snapshotIsDirty()) return toast("有未保存的改动，先保存再转正", "bad");
+	if (!confirm("转正发布？\n\ndraft 改为 false，published / updated 填今天，其余键一律不动。")) return;
+	let j;
+	try {
+		j = await postJSON("/api/post/promote", { file: S.file, contentHash: S.hash });
+	} catch (e) {
+		if (e.status === 409 && e.conflict) return showConflict(e);
+		toast(e.message + (e.detail ? "：\n" + e.detail.join("\n") : ""), "bad");
+		return;
+	}
+	S.hash = j.contentHash;
+	const reload = await wrap(() => getJSON("/api/post?file=" + encodeURIComponent(S.file)));
+	if (reload) {
+		S.data = reload.data;
+		S.present = reload.present;
+		S.rawOrder = reload.rawOrder;
+		S.body = reload.body;
+		$("#body").value = reload.body;
+		renderForm();
+		S.loadedSnapshot = snapshot();
+	}
+	toast(`已转正${j.changedKeys.length ? `（动了 ${j.changedKeys.join(", ")}）` : ""}`, "good");
+	await loadPosts();
+	await loadGit();
 	onEdit();
 }
 

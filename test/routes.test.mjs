@@ -5,10 +5,10 @@ import { GET as repoGET, POST as repoPOST } from "../src/repo/routes.mjs";
 import { mapError } from "../src/http/respond.mjs";
 import { ConflictWrite, UnsupportedStructure, RoundTripFailed } from "../src/posts/errors.mjs";
 
-test("路由表覆盖重构前那 6 个 GET / 5 个 posts+repo POST，一个不漏", () => {
+test("路由表覆盖那 6 个 GET / 6 个 posts+repo POST（含 promote），一个不漏", () => {
 	assert.deepEqual(Object.keys(postsGET).sort(), ["/api/fields", "/api/post", "/api/posts", "/api/quarantine"]);
 	assert.deepEqual(Object.keys(postsPOST).sort(), [
-		"/api/post", "/api/post/new", "/api/post/quarantine", "/api/post/restore",
+		"/api/post", "/api/post/new", "/api/post/promote", "/api/post/quarantine", "/api/post/restore",
 	]);
 	assert.deepEqual(Object.keys(repoGET), ["/api/git/status"]);
 	assert.deepEqual(Object.keys(repoPOST), ["/api/git/commit"]);

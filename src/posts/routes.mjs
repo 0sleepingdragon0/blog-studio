@@ -17,4 +17,5 @@ export const POST = {
 	"/api/post/new": async (req, res) => sendJson(res, 200, service.create(await readBody(req))),
 	"/api/post/quarantine": async (req, res) => sendJson(res, 200, service.quarantine(await readBody(req))),
 	"/api/post/restore": async (req, res) => sendJson(res, 200, service.restore(await readBody(req))),
+	"/api/post/promote": async (req, res) => sendJson(res, 200, service.promote(await readBody(req))),
 };

@@ -145,6 +145,41 @@ export async function save(payload) {
 	};
 }
 
+/** 草稿转正（ROADMAP A）：draft:false + published/updated 填当天。pinned / pinnedOrder 等其余键
+ *  一律不碰——applyFields 只动 data 里给的键。门禁链（坏结构 / contentHash / round-trip）与 save 完全一致。 */
+export function promote(payload) {
+	const abs = resolvePost(payload.file);
+	const buf = fs.readFileSync(abs);
+	const currentHash = sha256(buf);
+	const doc = parse(buf.toString("utf8"));
+
+	if (doc.hasFrontmatter && doc.bad.length) {
+		throw new UnsupportedStructure(doc.bad.map((b) => `第 ${b.line + 1} 行：${b.text}`), currentHash);
+	}
+	if (!payload.force && payload.contentHash && payload.contentHash !== currentHash) {
+		throw new ConflictWrite(payload.contentHash, currentHash, postSummary(abs));
+	}
+	const isDraft = Boolean(doc.entries.find((e) => e.key === "draft")?.value);
+	if (!isDraft) throw apiError(400, "这篇不是草稿（draft 不是 true），转正只对草稿用——已发布文章的 published 不该被改");
+
+	const result = applyFields(doc, { draft: false, published: today(), updated: today() }, undefined, POST_CTX);
+	if (result.problems.length) throw new Unserializable(result.problems, currentHash);
+	const gate = guard(doc, result);
+	if (!gate.ok) throw new RoundTripFailed(gate, currentHash);
+
+	const oldLines = new Map(doc.entries.map((e) => [e.key, e.line]));
+	const changedKeys = result.entries.filter((e) => oldLines.get(e.key) !== e.line).map((e) => e.key);
+	writeAtomically(abs, result.text);
+	return {
+		ok: true,
+		file: repoRel(abs),
+		contentHash: sha256(fs.readFileSync(abs)),
+		keysPreserved: result.entries.length,
+		changedKeys,
+		summary: postSummary(abs),
+	};
+}
+
 export function create(payload) {
 	const { slug, file } = slugFromName(payload.file);
 	validSlug(slug);
