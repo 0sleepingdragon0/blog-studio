@@ -15,55 +15,15 @@ import {
 } from "./src/config.mjs";
 import {
 	parse as parseDoc, serialize as entriesToText,
-	isEmptyValue, sameValue, scalarToText, normalizeIncoming, decodeComparable, DATE_RE,
+	isEmptyValue, scalarToText, normalizeIncoming, DATE_RE,
 } from "./src/content/frontmatter.mjs";
+import { guard } from "./src/content/roundtrip.mjs";
+import { writeAtomically } from "./src/content/atomic-write.mjs";
 import { FIELDS, FIELD_MAP, FIELD_INDEX } from "./src/posts/schema.mjs";
 import { applyFields } from "./src/content/codec.mjs";
 
 // schema 注入点：codec 不读全局字段表，靠这个参数拿。值全部来自 schema.mjs 的派生物，永不改写。
 const POST_CTX = { fields: FIELDS, byKey: FIELD_MAP, index: FIELD_INDEX };
-
-// ---------------------------------------------------------------------------
-// 2. round-trip 门禁（解析 / 序列化 / 字段合并已搬到 src/content/）
-// ---------------------------------------------------------------------------
-
-/** §5.2 的门禁：即将写出的文本再解析一遍，键必须是载入那一份的超集，且每个值能原样读回来 */
-function roundTripCheck(doc, result) {
-	const reparsed = parseDoc(result.text);
-	if (reparsed.bad.length) {
-		return {
-			ok: false,
-			reason: "写出的文本自己解析不回去",
-			detail: reparsed.bad.map((b) => `第 ${b.line + 1} 行：${b.text}`),
-		};
-	}
-	const clearedSet = new Set(result.cleared);
-	const missing = [];
-	for (const e of doc.entries) {
-		if (clearedSet.has(e.key)) continue;
-		if (!reparsed.keys.has(e.key)) missing.push(e.key);
-	}
-	if (missing.length) {
-		return {
-			ok: false,
-			reason: "会丢掉这些键",
-			detail: missing.map((k) => `${k}: 载入时有、写出后没有`),
-		};
-	}
-	const mismatched = [];
-	for (const e of result.entries) {
-		const back = reparsed.entries.find((r) => r.key === e.key);
-		if (!back) {
-			mismatched.push(`${e.key}: 写出后读不回来`);
-			continue;
-		}
-		if (!sameValue(decodeComparable(e.value), decodeComparable(back.value))) {
-			mismatched.push(`${e.key}: 期望 ${JSON.stringify(e.value)}，读回 ${JSON.stringify(back.value)}`);
-		}
-	}
-	if (mismatched.length) return { ok: false, reason: "写出的值和读回的值不一致", detail: mismatched };
-	return { ok: true, keys: result.entries.length };
-}
 
 // ---------------------------------------------------------------------------
 // 3. 路径校验：拼绝对路径 → realpath → 断言仍在 BLOG_ROOT 内
@@ -444,19 +404,6 @@ async function apiGitStatus(res) {
 // 8. 写接口
 // ---------------------------------------------------------------------------
 
-function writeAtomically(abs, text) {
-	const tmp = path.join(path.dirname(abs), `.blog-studio-tmp-${process.pid}`);
-	fs.writeFileSync(tmp, text, "utf8");
-	try {
-		fs.renameSync(tmp, abs);
-	} catch (err) {
-		try {
-			fs.rmSync(tmp, { force: true });
-		} catch {}
-		throw err;
-	}
-}
-
 async function apiSavePost(req, res) {
 	const payload = await readBody(req);
 	const abs = resolvePost(payload.file);
@@ -493,7 +440,7 @@ async function apiSavePost(req, res) {
 		sendJson(res, 422, { error: "有字段序列化不了，拒写", detail: result.problems, contentHash: currentHash });
 		return;
 	}
-	const gate = roundTripCheck(doc, result);
+	const gate = guard(doc, result);
 	if (!gate.ok) {
 		sendJson(res, 422, {
 			error: `round-trip 检查不通过：${gate.reason}`,
@@ -575,7 +522,7 @@ async function apiNewPost(req, res) {
 		cleared: [],
 		problems: [],
 	};
-	const gate = roundTripCheck({ entries: [], keys: new Set(), bad: [] }, result);
+	const gate = guard({ entries: [], keys: new Set(), bad: [] }, result);
 	if (!gate.ok) {
 		throw apiError(422, `新文件的 frontmatter 自检不通过：${gate.reason}`, gate.detail);
 	}
