@@ -307,7 +307,6 @@ function postSummary(absPath) {
 		hasImageColor: !isEmptyValue(get("imageColor")),
 		imageColor: typeof get("imageColor") === "string" ? get("imageColor") : "",
 		parseIssues: doc.bad.length,
-		savedAt: new Date(Date.now()).toISOString(),
 	};
 }
 
