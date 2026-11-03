@@ -173,135 +173,18 @@
 
 		<div id="toast"></div>
 
-	<script>
-		const $ = (s, r = document) => r.querySelector(s);
-		const el = (tag, cls, text) => {
-			const n = document.createElement(tag);
-			if (cls) n.className = cls;
-			if (text !== undefined) n.textContent = text;
-			return n;
-		};
-		const HEX_RE = /^#[0-9a-fA-F]{6}$/;
-
-		const S = {
-			posts: [],
-			fields: [],
-			images: [],
-			git: null,
-			file: null,
-			data: {},
-			present: {},
-			body: "",
-			hash: "",
-			rawOrder: [],
-			loadedSnapshot: "",
-			running: false,
-		};
-		let pendingDeploy = null;
+	<script type="module">
+		import { getJSON, postJSON, streamPost } from "/js/api.mjs";
+		import { S, getPendingDeploy, setPendingDeploy, $, el, HEX_RE } from "/js/state.mjs";
+		import { renderMarkdown } from "/js/markdown.mjs";
+		import { controlFor, readForm, LABEL_OVERRIDE } from "/js/form.mjs";
+		import { toast, wrap } from "/js/toast.mjs";
+		import { logLine } from "/js/log.mjs";
 
 		// 只用本地时区取日期：toISOString 在 UTC+8 的凌晨会把日期算成昨天。
 		function localDate(d) {
 			const p = (n) => String(n).padStart(2, "0");
 			return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-		}
-
-		function errOf(j, status) {
-			const e = new Error(j && j.error ? j.error : "HTTP " + status);
-			e.status = status;
-			e.detail = j && j.detail;
-			e.conflict = j && j.conflict;
-			e.currentHash = j && j.currentHash;
-			return e;
-		}
-		async function getJSON(p) {
-			const r = await fetch(p, { cache: "no-store" });
-			const j = await r.json().catch(() => ({}));
-			if (!r.ok) throw errOf(j, r.status);
-			return j;
-		}
-		async function postJSON(p, body) {
-			const r = await fetch(p, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body || {}) });
-			const j = await r.json().catch(() => ({}));
-			if (!r.ok) throw errOf(j, r.status);
-			return j;
-		}
-		async function streamPost(p, body, onEvent) {
-			const r = await fetch(p, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body || {}) });
-			if (!r.ok || !r.body) throw errOf(await r.json().catch(() => ({})), r.status);
-			const reader = r.body.getReader();
-			const dec = new TextDecoder("utf-8");
-			let buf = "";
-			for (;;) {
-				const { value, done } = await reader.read();
-				if (done) break;
-				buf += dec.decode(value, { stream: true });
-				let i;
-				while ((i = buf.indexOf("\n\n")) >= 0) {
-					const chunk = buf.slice(0, i);
-					buf = buf.slice(i + 2);
-					for (const line of chunk.split("\n")) {
-						if (!line.startsWith("data: ")) continue;
-						try {
-							onEvent(JSON.parse(line.slice(6)));
-						} catch {}
-					}
-				}
-			}
-		}
-
-		function toast(msg, kind) {
-			const n = el("div", kind || "", msg);
-			$("#toast").appendChild(n);
-			setTimeout(() => n.remove(), kind === "bad" ? 9000 : 4200);
-		}
-
-		function logLine(ev) {
-			const box = $("#log");
-			if (ev.type === "gate" || ev.type === "fallback" || ev.type === "verdict") {
-				const head = el("div", ev.type === "gate" ? "gate" : "note", `[${ev.step}] ${ev.text}`);
-				box.appendChild(head);
-				if (Array.isArray(ev.dirty) && ev.dirty.length) {
-					const list = el("div", "gate", ev.dirty.map((d) => `  ${d.xy} ${d.path}`).join("\n"));
-					box.appendChild(list);
-				}
-				scrollLog();
-				return;
-			}
-			if (ev.type === "failed") {
-				box.appendChild(el("div", "failed", `✗ [${ev.step}] ${ev.text}${ev.code === null || ev.code === undefined ? "" : " (退出码 " + ev.code + ")"}`));
-				scrollLog();
-				return;
-			}
-			if (ev.type === "result") {
-				const line = el("div", "result", `✓ Pages ${ev.text} · HEAD ${String(ev.head).slice(0, 8)}`);
-				if (ev.url) {
-					const a = el("a", "", " 打开");
-					a.href = ev.url;
-					a.target = "_blank";
-					a.rel = "noreferrer";
-					line.appendChild(a);
-				}
-				box.appendChild(line);
-				scrollLog();
-				return;
-			}
-			if (ev.stream === "start") {
-				box.appendChild(el("div", "step", `▶ ${ev.step}`));
-				box.appendChild(el("div", "note", ev.text));
-				scrollLog();
-				return;
-			}
-			if (ev.stream === "done") {
-				box.appendChild(el("div", "done", `· ${ev.step} ${ev.text}`));
-				scrollLog();
-				return;
-			}
-			box.appendChild(el("div", ev.stream === "stderr" ? "stderr" : "stdout", ev.text));
-			scrollLog();
-		}
-		function scrollLog() {
-			const box = $("#log");
-			box.scrollTop = box.scrollHeight;
 		}
 
 		// ---------------------------------------------------------------- 列表
@@ -368,106 +251,7 @@
 			}
 		}
 
-		async function wrap(fn, okMsg, alsoOpen) {
-			try {
-				const r = await fn();
-				if (okMsg) toast(okMsg, "good");
-				return r;
-			} catch (e) {
-				toast(e.message + (e.detail ? "：\n" + e.detail.join("\n") : ""), "bad");
-				return null;
-			}
-		}
-
 		// ---------------------------------------------------------------- 表单
-
-		const LABEL_OVERRIDE = {
-			aiPolished: "这篇 AI 润色过",
-			comment: "评论区（站点没开 Waline，别顺手勾上）",
-			pinnedOrder: "置顶顺序（数字，留空即无）",
-			updated: "更新日期（留空即不写这个键）",
-		};
-
-		function controlFor(def) {
-			const wrap = el("label", "field");
-			const cap = el("div", "cap");
-			cap.appendChild(el("span", "", def.label));
-			cap.appendChild(el("code", "", def.key));
-			if (!S.present[def.key]) cap.appendChild(el("span", "absent", "（文件里目前没有）"));
-			wrap.appendChild(cap);
-
-			const value = S.data[def.key];
-			let input;
-			if (def.kind === "bool") {
-				const row = el("div", "checkrow");
-				input = el("input");
-				input.type = "checkbox";
-				input.checked = Boolean(value);
-				row.append(input, el("label", "", def.key === "comment" ? LABEL_OVERRIDE.comment : def.label));
-				wrap.appendChild(row);
-			} else if (def.kind === "date") {
-				input = el("input");
-				input.type = "date";
-				input.value = typeof value === "string" ? value : "";
-				wrap.appendChild(input);
-				if (def.omitEmpty) wrap.appendChild(el("span", "hint", "留空就不写这个键"));
-			} else if (def.kind === "number") {
-				input = el("input");
-				input.type = "number";
-				input.step = "1";
-				input.value = typeof value === "number" ? String(value) : "";
-				wrap.appendChild(input);
-				wrap.appendChild(el("span", "hint", LABEL_OVERRIDE.pinnedOrder));
-			} else if (def.kind === "list") {
-				input = el("input");
-				input.type = "text";
-				input.value = Array.isArray(value) ? value.join(", ") : "";
-				input.placeholder = "逗号分隔";
-				wrap.appendChild(input);
-			} else if (def.key === "image") {
-				input = el("select");
-				const none = el("option", "", "（不用配图）");
-				none.value = "";
-				input.appendChild(none);
-				const opts = [...S.images];
-				if (typeof value === "string" && value && !opts.includes(value)) opts.unshift(value);
-				for (const p of opts) {
-					const o = el("option", "", p);
-					o.value = p;
-					if (p === value) o.selected = true;
-					input.appendChild(o);
-				}
-				wrap.appendChild(input);
-			} else if (def.key === "imageColor") {
-				const row = el("div", "row");
-				input = el("input");
-				input.type = "text";
-				input.value = typeof value === "string" ? value : "";
-				input.placeholder = "#1b2340";
-				const picker = el("input");
-				picker.type = "color";
-				picker.value = HEX_RE.test(input.value) ? input.value : "#000000";
-				picker.oninput = () => {
-					input.value = picker.value;
-					onEdit();
-				};
-				input.oninput = () => {
-					if (HEX_RE.test(input.value.trim())) picker.value = input.value.trim();
-				};
-				row.append(picker, input);
-				wrap.appendChild(row);
-				wrap.appendChild(el("span", "hint", "色块和文本框并存：手调过的值以文本框为准"));
-			} else {
-				input = el("input");
-				input.type = "text";
-				input.value = value === null || value === undefined ? "" : String(value);
-				wrap.appendChild(input);
-			}
-			input.dataset.key = def.key;
-			input.addEventListener("input", onEdit);
-			input.addEventListener("change", onEdit);
-			return wrap;
-		}
 
 		function renderForm() {
 			const core = $("#core-fields");
@@ -475,8 +259,8 @@
 			core.textContent = "";
 			more.textContent = "";
 			for (const def of S.fields) {
-				if (def.tier === "core") core.appendChild(controlFor(def));
-				else if (def.tier === "more") more.appendChild(controlFor(def));
+				if (def.tier === "core") core.appendChild(controlFor(def, onEdit));
+				else if (def.tier === "more") more.appendChild(controlFor(def, onEdit));
 			}
 			const internal = S.rawOrder.filter((k) => S.fields.find((f) => f.key === k && f.tier === "internal"));
 			$("#internal-note").textContent = internal.length
@@ -484,23 +268,8 @@
 				: "构建内部键（prevTitle / prevSlug / nextTitle / nextSlug）不在界面上出现，存盘时原样带走。";
 		}
 
-		function readForm() {
-			const data = {};
-			for (const def of S.fields) {
-				if (def.tier === "internal") continue;
-				const input = document.querySelector(`#editor [data-key="${def.key}"]`);
-				if (!input) continue;
-				if (def.kind === "bool") data[def.key] = input.checked;
-				else if (def.kind === "number") data[def.key] = input.value.trim() === "" ? null : Number(input.value);
-				else if (def.kind === "list") data[def.key] = input.value;
-				else if (def.kind === "date") data[def.key] = input.value;
-				else data[def.key] = input.value;
-			}
-			return data;
-		}
-
 		function snapshot() {
-			return JSON.stringify({ data: readForm(), body: $("#body").value });
+			return JSON.stringify({ data: readForm(S.fields), body: $("#body").value });
 		}
 
 		function onEdit() {
@@ -552,7 +321,7 @@
 
 		async function savePost(force) {
 			if (!S.file) return;
-			const payload = { file: S.file, contentHash: S.hash, data: readForm(), body: $("#body").value };
+			const payload = { file: S.file, contentHash: S.hash, data: readForm(S.fields), body: $("#body").value };
 			if (force) payload.force = true;
 			let j;
 			try {
@@ -591,112 +360,6 @@
 
 		// ---------------------------------------------------------------- 预览
 
-		function escapeHtml(s) {
-			return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-		}
-		function safeHref(u) {
-			const t = String(u || "").trim();
-			if (/^(https?:|mailto:|#|\/)/i.test(t)) return t;
-			if (/^[a-z][a-z0-9+.-]*:/i.test(t)) return "#";
-			return t;
-		}
-		function inlineMd(s) {
-			s = s.replace(/!\[([^\]]*)\]\(([^)\s]+)(?:\s+&quot;[^&]*&quot;)?\)/g, (m, alt, url) => `<img alt="${alt}" src="${safeHref(url)}" />`);
-			s = s.replace(/\[([^\]]+)\]\(([^)\s]+)(?:\s+&quot;[^&]*&quot;)?\)/g, (m, txt, url) => `<a href="${safeHref(url)}" target="_blank" rel="noreferrer">${txt}</a>`);
-			s = s.replace(/`([^`]+)`/g, (m, c) => `<code>${c}</code>`);
-			s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
-			s = s.replace(/(^|[^*\w])\*([^*\n]+)\*/g, "$1<em>$2</em>");
-			return s;
-		}
-		function renderMarkdown(src) {
-			const fences = [];
-			const protectedSrc = String(src).replace(/```([^\n]*)\n([\s\S]*?)```/g, (m, lang, code) => {
-				fences.push(`<pre><code data-lang="${escapeHtml(lang.trim())}">${escapeHtml(code.replace(/\n$/, ""))}</code></pre>`);
-				return `\u0001${fences.length - 1}\u0001`;
-			});
-			const lines = escapeHtml(protectedSrc).split("\n");
-			const out = [];
-			let para = [];
-			let list = null;
-			let quote = [];
-			const flushPara = () => {
-				if (para.length) {
-					out.push(`<p>${inlineMd(para.join("<br />"))}</p>`);
-					para = [];
-				}
-			};
-			const flushList = () => {
-				if (list) {
-					out.push(`<${list.tag}>` + list.items.map((i) => `<li>${inlineMd(i)}</li>`).join("") + `</${list.tag}>`);
-					list = null;
-				}
-			};
-			const flushQuote = () => {
-				if (quote.length) {
-					out.push(`<blockquote>${inlineMd(quote.join("<br />"))}</blockquote>`);
-					quote = [];
-				}
-			};
-			for (const raw of lines) {
-				const line = raw.replace(/\s+$/, "");
-				const fence = /^\u0001(\d+)\u0001$/.exec(line.trim());
-				if (fence) {
-					flushPara();
-					flushList();
-					flushQuote();
-					out.push(fences[Number(fence[1])]);
-					continue;
-				}
-				if (line.trim() === "") {
-					flushPara();
-					flushList();
-					flushQuote();
-					continue;
-				}
-				const h = /^(#{1,6})\s+(.*)$/.exec(line);
-				if (h) {
-					flushPara();
-					flushList();
-					flushQuote();
-					const lvl = h[1].length;
-					out.push(`<h${lvl}>${inlineMd(h[2])}</h${lvl}>`);
-					continue;
-				}
-				if (/^(---+|\*\*\*+|___+)$/.test(line.trim())) {
-					flushPara();
-					flushList();
-					flushQuote();
-					out.push("<hr />");
-					continue;
-				}
-				const q = /^&gt;\s?(.*)$/.exec(line);
-				if (q) {
-					flushPara();
-					flushList();
-					quote.push(q[1]);
-					continue;
-				}
-				flushQuote();
-				const ul = /^\s*[-*+]\s+(.*)$/.exec(line);
-				const ol = /^\s*\d+[.)]\s+(.*)$/.exec(line);
-				if (ul || ol) {
-					flushPara();
-					const tag = ul ? "ul" : "ol";
-					if (!list || list.tag !== tag) {
-						flushList();
-						list = { tag, items: [] };
-					}
-					list.items.push((ul || ol)[1]);
-					continue;
-				}
-				flushList();
-				para.push(line.trim());
-			}
-			flushPara();
-			flushList();
-			flushQuote();
-			return out.join("\n");
-		}
 		function renderPreview() {
 			$("#preview").innerHTML = renderMarkdown($("#body").value) || '<p class="note-small">正文是空的。</p>';
 		}
@@ -783,7 +446,7 @@
 			const box = $("#gate-dirty");
 			box.textContent = "";
 			for (const d of gate.dirty) box.appendChild(el("div", "", `${d.xy} ${d.path}`));
-			pendingDeploy = { pathname, body };
+			setPendingDeploy({ pathname, body });
 			$("#dlg-gate").showModal();
 		}
 
@@ -792,12 +455,12 @@
 			openCommit();
 		};
 		$("#gate-force").onclick = () => {
-			const next = pendingDeploy;
+			const next = getPendingDeploy();
 			$("#dlg-gate").close();
 			if (next) runDeploy(next.pathname, { ...next.body, force: true });
 		};
 		$("#gate-cancel").onclick = () => {
-			pendingDeploy = null;
+			setPendingDeploy(null);
 			$("#dlg-gate").close();
 		};
 
@@ -836,14 +499,14 @@
 			await loadGit();
 			await loadPosts();
 			await loadQuarantine();
-			if (pendingDeploy) {
-				const next = pendingDeploy;
-				pendingDeploy = null;
+			if (getPendingDeploy()) {
+				const next = getPendingDeploy();
+				setPendingDeploy(null);
 				runDeploy(next.pathname, next.body);
 			}
 		};
 		$("#commit-cancel").onclick = () => {
-			pendingDeploy = null;
+			setPendingDeploy(null);
 			$("#dlg-commit").close();
 		};
 
