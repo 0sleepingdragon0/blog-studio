@@ -17,112 +17,15 @@ import {
 	parse as parseDoc, serialize as entriesToText,
 	isEmptyValue, sameValue, scalarToText, normalizeIncoming, decodeComparable, DATE_RE,
 } from "./src/content/frontmatter.mjs";
+import { FIELDS, FIELD_MAP, FIELD_INDEX } from "./src/posts/schema.mjs";
+import { applyFields } from "./src/content/codec.mjs";
+
+// schema 注入点：codec 不读全局字段表，靠这个参数拿。值全部来自 schema.mjs 的派生物，永不改写。
+const POST_CTX = { fields: FIELDS, byKey: FIELD_MAP, index: FIELD_INDEX };
 
 // ---------------------------------------------------------------------------
-// 1. 字段表：src/content.config.ts 的 25 个字段，一个不多一个不少
-//    tier: core(常改 9) / more(偶尔 12) / internal(绝不碰 4)
+// 2. round-trip 门禁（解析 / 序列化 / 字段合并已搬到 src/content/）
 // ---------------------------------------------------------------------------
-
-const FIELDS = [
-	{ key: "title", label: "标题", kind: "string", tier: "core", required: true },
-	{ key: "published", label: "发布日期", kind: "date", tier: "core", required: true },
-	{
-		key: "updated",
-		label: "更新日期",
-		kind: "date",
-		tier: "more",
-		omitEmpty: true,
-	},
-	{ key: "draft", label: "草稿", kind: "bool", tier: "core", def: false },
-	{ key: "description", label: "摘要", kind: "string", tier: "core", def: "" },
-	{ key: "aiSummary", label: "AI 摘要", kind: "string", tier: "more", def: "" },
-	{ key: "aiPolished", label: "AI 润色过", kind: "bool", tier: "more", def: true },
-	{ key: "image", label: "配图", kind: "string", tier: "core", def: "" },
-	{ key: "imageColor", label: "取色", kind: "string", tier: "core", def: "" },
-	{ key: "tags", label: "标签", kind: "list", tier: "core", def: [] },
-	{ key: "category", label: "分类", kind: "string", tier: "core", def: "" },
-	{ key: "lang", label: "语言", kind: "string", tier: "more", def: "" },
-	{ key: "pinned", label: "置顶", kind: "bool", tier: "core", def: false },
-	{
-		key: "pinnedOrder",
-		label: "置顶顺序",
-		kind: "number",
-		tier: "more",
-		omitEmpty: true,
-	},
-	{ key: "author", label: "作者", kind: "string", tier: "more", def: "" },
-	{ key: "sourceLink", label: "原文地址", kind: "string", tier: "more", def: "" },
-	{ key: "licenseName", label: "许可名", kind: "string", tier: "more", def: "" },
-	{ key: "licenseUrl", label: "许可地址", kind: "string", tier: "more", def: "" },
-	{ key: "comment", label: "评论区", kind: "bool", tier: "more", def: true, newDef: false },
-	{ key: "password", label: "访问密码", kind: "string", tier: "more", def: "" },
-	{ key: "passwordHint", label: "密码提示", kind: "string", tier: "more", def: "" },
-	{ key: "prevTitle", label: "prevTitle", kind: "string", tier: "internal", def: "" },
-	{ key: "prevSlug", label: "prevSlug", kind: "string", tier: "internal", def: "" },
-	{ key: "nextTitle", label: "nextTitle", kind: "string", tier: "internal", def: "" },
-	{ key: "nextSlug", label: "nextSlug", kind: "string", tier: "internal", def: "" },
-];
-
-const FIELD_MAP = new Map(FIELDS.map((f) => [f.key, f]));
-const FIELD_INDEX = new Map(FIELDS.map((f, i) => [f.key, i]));
-
-// ---------------------------------------------------------------------------
-// 2. frontmatter：解析 / 序列化 / round-trip 门禁
-//    只支持标量、带引号字符串、布尔、单行数组、YYYY-MM-DD。解析不了就拒写。
-// ---------------------------------------------------------------------------
-
-/** 把表单值合进磁盘上那份：没动的键原样带走，动过的键重新编码 */
-function applyFields(doc, data, body) {
-	const cleared = [];
-	const problems = [];
-	const out = [];
-	const byKey = new Map();
-
-	for (const e of doc.entries) {
-		byKey.set(e.key, e);
-		const def = FIELD_MAP.get(e.key);
-		if (!def || def.tier === "internal" || !(e.key in data)) {
-			out.push({ ...e });
-			continue;
-		}
-		const want = normalizeIncoming(def, data[e.key]);
-		if (sameValue(want, e.value)) {
-			out.push({ ...e });
-			continue;
-		}
-		if (def.omitEmpty && isEmptyValue(want)) {
-			cleared.push(e.key);
-			continue;
-		}
-		const text = scalarToText(def, want, e);
-		if (text === null) {
-			problems.push(`${def.key}: 这个值序列化不了（${JSON.stringify(want)}）`);
-			out.push({ ...e });
-			continue;
-		}
-		out.push({ key: e.key, value: want, line: `${def.key}: ${text}` });
-	}
-
-	for (const def of FIELDS) {
-		if (def.tier !== "core" && def.tier !== "more") continue;
-		if (byKey.has(def.key) || !(def.key in data)) continue;
-		const want = normalizeIncoming(def, data[def.key]);
-		if (isEmptyValue(want)) continue;
-		if (sameValue(want, def.def ?? (def.kind === "list" ? [] : ""))) continue;
-		const text = scalarToText(def, want, null);
-		if (text === null) {
-			problems.push(`${def.key}: 新值序列化不了（${JSON.stringify(want)}）`);
-			continue;
-		}
-		const entry = { key: def.key, value: want, line: `${def.key}: ${text}` };
-		const at = out.findIndex((e) => (FIELD_INDEX.has(e.key) ? FIELD_INDEX.get(e.key) : 999) > FIELD_INDEX.get(def.key));
-		if (at === -1) out.push(entry);
-		else out.splice(at, 0, entry);
-	}
-
-	const nextBody = body === undefined ? doc.body : body;
-	return { text: entriesToText(out, nextBody, doc.eol), entries: out, cleared, problems };
-}
 
 /** §5.2 的门禁：即将写出的文本再解析一遍，键必须是载入那一份的超集，且每个值能原样读回来 */
 function roundTripCheck(doc, result) {
@@ -404,6 +307,7 @@ function postSummary(absPath) {
 		hasImageColor: !isEmptyValue(get("imageColor")),
 		imageColor: typeof get("imageColor") === "string" ? get("imageColor") : "",
 		parseIssues: doc.bad.length,
+		savedAt: new Date(Date.now()).toISOString(),
 	};
 }
 
@@ -585,7 +489,7 @@ async function apiSavePost(req, res) {
 	if (typeof data.title !== "string" || data.title.trim() === "") throw apiError(400, "title 不能为空");
 	if (!DATE_RE.test(String(data.published ?? ""))) throw apiError(400, "published 必须是 YYYY-MM-DD");
 
-	const result = applyFields(doc, data, body);
+	const result = applyFields(doc, data, body, POST_CTX);
 	if (result.problems.length) {
 		sendJson(res, 422, { error: "有字段序列化不了，拒写", detail: result.problems, contentHash: currentHash });
 		return;
