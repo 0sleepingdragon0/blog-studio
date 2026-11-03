@@ -1,0 +1,162 @@
+// 部署面板：git 状态渲染 / 逃生口 / 长任务运行 / 提交对话框 / 六个部署按钮。
+// loadPosts、loadQuarantine、askGate、snapshotIsDirty 由 boot 注入（跨面板不互相 import）。
+import { S, $, el, getPendingDeploy, setPendingDeploy } from "../state.mjs";
+import { getJSON, postJSON, streamPost } from "../api.mjs";
+import { toast, wrap } from "../toast.mjs";
+import { logLine } from "../log.mjs";
+
+let loadPosts = null;
+let loadQuarantine = null;
+let askGate = null;
+let snapshotIsDirty = null;
+
+/** 注入跨面板依赖 + 绑定本面板的一次性事件。 */
+export function bind(deps) {
+	loadPosts = deps.loadPosts;
+	loadQuarantine = deps.loadQuarantine;
+	askGate = deps.askGate;
+	snapshotIsDirty = deps.snapshotIsDirty;
+
+	$("#commit-do").onclick = async () => {
+		const files = [...$("#commit-files").querySelectorAll("input:checked")].map((i) => i.value);
+		const message = $("#commit-message").value.trim();
+		if (!files.length) return toast("至少勾一个文件（工具不用 git add -A）", "bad");
+		if (!message) return toast("要有提交信息", "bad");
+		const j = await wrap(() => postJSON("/api/git/commit", { files, message }));
+		if (!j) return;
+		toast(`已提交 ${j.files.length} 个文件 → HEAD ${j.head.slice(0, 8)}`, "good");
+		$("#dlg-commit").close();
+		await loadGit();
+		await loadPosts();
+		await loadQuarantine();
+		if (getPendingDeploy()) {
+			const next = getPendingDeploy();
+			setPendingDeploy(null);
+			runDeploy(next.pathname, next.body);
+		}
+	};
+	$("#commit-cancel").onclick = () => {
+		setPendingDeploy(null);
+		$("#dlg-commit").close();
+	};
+
+	$("#btn-build").onclick = () => runDeploy("/api/build", {});
+	$("#btn-deploy").onclick = () => runDeploy("/api/deploy", {});
+	$("#btn-indexnow").onclick = () => runDeploy("/api/indexnow", {});
+	$("#btn-dry").onclick = () => runDeploy(S.git && publicDirty().length ? "/api/deploy/fast" : "/api/deploy", { dryRun: true });
+	$("#btn-fast").onclick = () => {
+		const files = publicDirty();
+		if (!files.length) {
+			toast("public/ 下没有未提交的改动，快路径没东西可拷。要提这个就得走完整构建。", "bad");
+			return;
+		}
+		runDeploy("/api/deploy/fast", { files });
+	};
+	$("#btn-clear-log").onclick = () => {
+		$("#log").textContent = "";
+	};
+
+	$("#btn-dev").onclick = async () => {
+		setRunning(true, "astro dev");
+		window.open("http://127.0.0.1:4321", "_blank", "noopener");
+		toast("astro dev 在后台跑，界面开在 4321；关掉这个页面它就退");
+		try {
+			await streamPost("/api/dev", {}, logLine);
+		} catch (e) {
+			toast(e.message, "bad");
+		} finally {
+			setRunning(false);
+		}
+	};
+}
+
+export async function loadGit() {
+	const j = await wrap(() => getJSON("/api/git/status"));
+	if (!j) return;
+	S.git = j;
+	$("#sha").textContent = "HEAD " + j.head.slice(0, 8);
+	$("#pill-branch").textContent = j.branch;
+	const pill = $("#pill-dirty");
+	pill.textContent = j.dirty.length ? `脏 ${j.dirty.length}` : "工作区干净";
+	pill.className = "pill " + (j.dirty.length ? "dirty" : "clean");
+	$("#pill-dist").textContent = j.buildMark ? `dist ← ${String(j.buildMark.head).slice(0, 8)} (${j.buildMark.via})` : j.dist ? "dist 无构建标记" : "没有 dist";
+	$("#btn-commit").disabled = !j.dirty.length;
+	const g = $("#git-line");
+	g.textContent = "";
+	g.appendChild(el("div", "", `仓库 ${j.head.slice(0, 40)}`));
+	g.appendChild(el("div", "", `分支 ${j.branch} · 脏文件 ${j.dirty.length} · 固定页 ${j.specPages.length} · 配置 ${j.configFiles.length}`));
+	g.appendChild(
+		el("div", "", j.buildMark ? `构建标记 ${j.buildMark.via} · ${j.buildMark.builtAt}` : "构建标记 没有（快路径会被拒，见 §5.4）"),
+	);
+	for (const d of j.dirty.slice(0, 12)) g.appendChild(el("div", "", `  ${d.xy} ${d.path}`));
+	if (j.dirty.length > 12) g.appendChild(el("div", "", `  … 还有 ${j.dirty.length - 12} 个`));
+	renderEscapeHatch(j);
+}
+
+function renderEscapeHatch(j) {
+	const box = $("#escape-hatch");
+	box.textContent = "";
+	for (const f of j.specPages) {
+		const b = el("button", "tiny ghost", f.split("/").pop());
+		b.title = f;
+		b.onclick = () => wrap(() => postJSON("/api/open?file=" + encodeURIComponent(f)), "已在编辑器里打开");
+		box.appendChild(b);
+	}
+	const more = el("select");
+	more.style.maxWidth = "150px";
+	for (const f of j.configFiles) {
+		const o = el("option", "", f.replace("src/config/", ""));
+		o.value = f;
+		more.appendChild(o);
+	}
+	const openBtn = el("button", "tiny", "打开配置");
+	openBtn.onclick = () => wrap(() => postJSON("/api/open?file=" + encodeURIComponent(more.value)), "已在编辑器里打开");
+	box.append(more, openBtn);
+}
+
+function setRunning(on, label) {
+	S.running = on;
+	for (const id of ["#btn-build", "#btn-deploy", "#btn-fast", "#btn-indexnow", "#btn-dry", "#btn-dev", "#btn-save"]) $(id).disabled = on || (id === "#btn-save" && !snapshotIsDirty());
+	if (on) toast(label + " 开始了，日志在下面");
+}
+
+export async function runDeploy(pathname, body) {
+	setRunning(true, pathname);
+	let gate = null;
+	try {
+		await streamPost(pathname, body, (ev) => {
+			logLine(ev);
+			if (ev.type === "gate") gate = ev;
+			if (ev.type === "result" || ev.type === "done") loadGit();
+		});
+	} catch (e) {
+		toast(e.message, "bad");
+	} finally {
+		setRunning(false);
+	}
+	if (gate) askGate(gate, pathname, body);
+	await loadPosts();
+}
+
+export function publicDirty() {
+	return (S.git ? S.git.dirty : []).filter((d) => d.path.startsWith("public/")).map((d) => d.path);
+}
+
+export function openCommit() {
+	const box = $("#commit-files");
+	box.textContent = "";
+	if (!S.git.dirty.length) {
+		box.appendChild(el("div", "", "工作区是干净的，没有要提交的东西"));
+	}
+	for (const d of S.git.dirty) {
+		const label = el("label");
+		const cb = el("input");
+		cb.type = "checkbox";
+		cb.value = d.path;
+		cb.checked = true;
+		label.append(cb, el("span", "", `${d.xy} ${d.path}`));
+		box.appendChild(label);
+	}
+	$("#commit-message").value = "";
+	$("#dlg-commit").showModal();
+}

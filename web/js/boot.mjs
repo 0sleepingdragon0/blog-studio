@@ -1,0 +1,55 @@
+// 唯一入口：注入跨面板依赖（panel 之间不互相 import，全在这里接线），然后起界面。
+import { getJSON } from "./api.mjs";
+import { S, $ } from "./state.mjs";
+import { toast } from "./toast.mjs";
+import * as posts from "./panels/posts.mjs";
+import * as editor from "./panels/editor.mjs";
+import * as deploy from "./panels/deploy.mjs";
+import * as quarantine from "./panels/quarantine.mjs";
+import * as gates from "./gates.mjs";
+
+posts.bind({ openPost: editor.openPost });
+editor.bind({
+	renderPosts: posts.renderPosts,
+	loadPosts: posts.loadPosts,
+	loadGit: deploy.loadGit,
+	showConflict: gates.showConflict,
+});
+deploy.bind({
+	loadPosts: posts.loadPosts,
+	loadQuarantine: quarantine.loadQuarantine,
+	askGate: gates.askGate,
+	snapshotIsDirty: editor.snapshotIsDirty,
+});
+quarantine.bind({
+	onEdit: editor.onEdit,
+	loadPosts: posts.loadPosts,
+	loadGit: deploy.loadGit,
+	openPost: editor.openPost,
+});
+gates.bindGate({ runDeploy: deploy.runDeploy, openCommit: deploy.openCommit });
+gates.bindConflict({
+	reload: () => editor.openPost(S.file),
+	force: () => editor.savePost(true),
+});
+
+// 刷新按钮跨三个面板，就由组装层自己绑
+$("#btn-reload").onclick = async () => {
+	await deploy.loadGit();
+	await posts.loadPosts();
+	await quarantine.loadQuarantine();
+	toast("状态已刷新");
+};
+
+async function boot() {
+	const [postsData, images] = await Promise.all([getJSON("/api/posts"), getJSON("/api/images")]);
+	S.posts = postsData.posts;
+	S.images = images.images;
+	S.fields = (await getJSON("/api/fields")).fields;
+	posts.renderPosts();
+	await deploy.loadGit();
+	await quarantine.loadQuarantine();
+	const first = [...S.posts].sort((a, b) => String(b.published).localeCompare(String(a.published)))[0];
+	if (first) await editor.openPost(first.file);
+}
+boot().catch((e) => toast(e.message, "bad"));
