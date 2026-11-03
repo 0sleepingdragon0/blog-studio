@@ -6,13 +6,15 @@ import http from "node:http";
 import net from "node:net";
 import fs from "node:fs";
 import path from "node:path";
-import crypto from "node:crypto";
 import { spawn } from "node:child_process";
 
 import {
 	BLOG_ROOT, POSTS_DIR, QUARANTINE_DIR, DIST_DIR, BUILD_MARK, PUBLIC_DIR,
 	WEB_DIR, HOST, PORT, PAGES_PROJECT, EXT_RE,
 } from "./src/config.mjs";
+import {
+	apiError, sendJson, sseOpen, sseSend, readBody, sha256, mapError,
+} from "./src/http/respond.mjs";
 import {
 	parse as parseDoc, serialize as entriesToText,
 	isEmptyValue, scalarToText, normalizeIncoming, DATE_RE,
@@ -174,69 +176,6 @@ async function gitPorcelain() {
 async function gitBranch() {
 	const r = await git("rev-parse", "--abbrev-ref", "HEAD");
 	return r.code === 0 ? r.stdout.trim() : "(未知)";
-}
-
-// ---------------------------------------------------------------------------
-// 5. HTTP 基础设施
-// ---------------------------------------------------------------------------
-
-function apiError(status, message, extra) {
-	const err = new Error(message);
-	err.status = status;
-	err.extra = extra;
-	return err;
-}
-
-function sendJson(res, status, obj) {
-	const body = JSON.stringify(obj);
-	res.writeHead(status, {
-		"Content-Type": "application/json; charset=utf-8",
-		"Content-Length": Buffer.byteLength(body),
-		"Cache-Control": "no-store",
-	});
-	res.end(body);
-}
-
-function sseOpen(res) {
-	res.writeHead(200, {
-		"Content-Type": "text/event-stream; charset=utf-8",
-		"Cache-Control": "no-store",
-		Connection: "keep-alive",
-	});
-}
-
-function sseSend(res, event) {
-	if (res.writableEnded) return;
-	res.write(`data: ${JSON.stringify(event)}\n\n`);
-}
-
-function readBody(req, limit = 4 * 1024 * 1024) {
-	return new Promise((resolve, reject) => {
-		const chunks = [];
-		let size = 0;
-		req.on("data", (c) => {
-			size += c.length;
-			if (size > limit) {
-				reject(apiError(413, "请求体过大"));
-				req.destroy();
-				return;
-			}
-			chunks.push(c);
-		});
-		req.on("end", () => {
-			if (!chunks.length) return resolve({});
-			try {
-				resolve(JSON.parse(Buffer.concat(chunks).toString("utf8")));
-			} catch {
-				reject(apiError(400, "请求体不是合法 JSON"));
-			}
-		});
-		req.on("error", reject);
-	});
-}
-
-function sha256(buf) {
-	return crypto.createHash("sha256").update(buf).digest("hex");
 }
 
 function wordCount(body) {
@@ -1027,16 +966,13 @@ const server = http.createServer(async (req, res) => {
 		}
 		sendJson(res, 404, { error: `没有这个接口：${req.method} ${route}` });
 	} catch (err) {
-		const status = err?.status || 500;
+		const { status, body } = mapError(err);
 		if (res.headersSent) {
 			sseSend(res, { type: "failed", step: "服务端", code: status, text: String(err?.message || err) });
 			res.end();
 			return;
 		}
-		sendJson(res, status, {
-			error: String(err?.message || err),
-			...(err?.extra ? { detail: err.extra } : {}),
-		});
+		sendJson(res, status, body);
 		if (status === 500) console.error("[blog-studio]", err);
 	}
 });
