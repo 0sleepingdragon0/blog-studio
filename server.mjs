@@ -8,8 +8,8 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 
 import {
-	BLOG_ROOT, POSTS_DIR, DIST_DIR, BUILD_MARK, PUBLIC_DIR,
-	WEB_DIR, HOST, PORT, PAGES_PROJECT,
+	BLOG_ROOT, POSTS_DIR, DIST_DIR, PUBLIC_DIR,
+	WEB_DIR, HOST, PORT,
 } from "./src/config.mjs";
 import {
 	apiError, sendJson, sseOpen, sseSend, readBody, mapError,
@@ -23,6 +23,8 @@ import {
 	binEntry, childEnv, runOnce, git, gitHead, gitPorcelain,
 } from "./src/shared/proc.mjs";
 import { portBusy } from "./src/shared/net.mjs";
+import { BUILD_STEPS, UPLOAD_STEP, INDEXNOW_STEP, DEV_STEP, stepArgs } from "./src/deploy/steps.mjs";
+import { writeMark, readMark, fastPathReason } from "./src/deploy/build-mark.mjs";
 
 // ---------------------------------------------------------------------------
 // 3. 编辑器可执行文件探测
@@ -95,21 +97,7 @@ async function apiOpen(req, res, query) {
 // ---------------------------------------------------------------------------
 // 5. 构建 / 部署
 // ---------------------------------------------------------------------------
-
-const BUILD_STEPS = [
-	{ label: "生成图标", script: "scripts/generate-icons.js" },
-	{ label: "生成 LQIP", pkg: "tsx", tail: ["scripts/generate-lqips.ts"] },
-	{ label: "友链头像取色", pkg: "tsx", tail: ["scripts/generate-friend-avatar-colors.ts"] },
-	{ label: "astro build", pkg: "astro", tail: ["build"] },
-	{ label: "字体子集化", pkg: "tsx", tail: ["scripts/subset-fonts.ts"] },
-	{ label: "pagefind 索引", pkg: "pagefind", tail: ["--site", "dist"] },
-];
-const UPLOAD_STEP = { label: "wrangler pages deploy", pkg: "wrangler", tail: ["pages", "deploy", "dist", "--project-name", PAGES_PROJECT] };
-
-function stepArgs(step) {
-	if (step.script) return [path.join(BLOG_ROOT, step.script)];
-	return [binEntry(step.pkg), ...step.tail];
-}
+// 步骤表与构建标记已抽到 src/deploy/；runner / pipeline / 锁还没搬（本 commit 只做纯搬迁）。
 
 let busy = null;
 
@@ -162,45 +150,6 @@ async function runBuildSteps(res) {
 	return true;
 }
 
-async function writeBuildMark(head, via = "full", copied = null) {
-	fs.mkdirSync(DIST_DIR, { recursive: true });
-	const mark = { head, builtAt: new Date().toISOString(), via, by: "blog-studio" };
-	if (via === "fast") mark.copied = copied;
-	fs.writeFileSync(BUILD_MARK, JSON.stringify(mark, null, "\t") + "\n", "utf8");
-}
-
-function readBuildMark() {
-	try {
-		return JSON.parse(fs.readFileSync(BUILD_MARK, "utf8"));
-	} catch {
-		return null;
-	}
-}
-
-async function commitReachable(sha) {
-	if (!/^[0-9a-f]{7,40}$/i.test(String(sha ?? ""))) return false;
-	const r = await git("cat-file", "-e", `${sha}^{commit}`);
-	return r.code === 0;
-}
-
-/** §5.4：dist 可用 = 标记在、标记对应的 commit 还够得着、而且从那次到 HEAD 只动过 public/ */
-async function fastPathReason(head, dirty) {
-	if (!fs.existsSync(DIST_DIR)) return "没有 dist 目录";
-	const mark = readBuildMark();
-	if (!mark?.head) return "dist/.blog-studio-build.json 不存在或没有 head 字段";
-	if (!(await commitReachable(mark.head))) return `构建标记指向的 ${mark.head} 已经不在这条历史里了（历史被改写过）`;
-	if (mark.head !== head) {
-		const r = await git("diff", "--name-only", mark.head, head);
-		if (r.code !== 0) return `拿不到 ${mark.head}..HEAD 的差异：${r.stderr.trim()}`;
-		const changed = r.stdout.split("\n").map((l) => l.replace(/\r$/, "")).filter((l) => l !== "");
-		const outside = changed.filter((f) => !f.startsWith("public/"));
-		if (outside.length) return `自上次构建以来 HEAD 变了，而且动过 dist 会受影响的路径：${outside.slice(0, 5).join(", ")}`;
-	}
-	const outsideDirty = dirty.filter((d) => !d.path.startsWith("public/"));
-	if (outsideDirty.length) return `工作区里有 public/ 之外的未提交改动：${outsideDirty.slice(0, 5).map((d) => d.path).join(", ")}`;
-	return null;
-}
-
 function deployUrl(text) {
 	const hits = [...String(text).matchAll(/https:\/\/[a-z0-9.-]+\.pages\.dev/gi)].map((m) => m[0]);
 	if (!hits.length) return null;
@@ -241,7 +190,7 @@ async function apiDeploy(req, res, opts = {}) {
 				dirty,
 				reason,
 				head,
-				buildMark: readBuildMark(),
+				buildMark: readMark(),
 			});
 			return;
 		}
@@ -274,18 +223,18 @@ async function apiDeploy(req, res, opts = {}) {
 				streamLine(res, "快路径门禁", "note", `快路径被拒绝：${reason}`);
 				sseSend(res, { type: "fallback", step: "快路径门禁", code: null, text: `快路径不可用（${reason}），改走完整构建` });
 				if (!(await runBuildSteps(res))) return;
-				await writeBuildMark(head, "full");
+				await writeMark(head, "full");
 			} else {
 				copied = await copyPublicFiles(res, payload.files);
 				if (!copied.length) {
 					sseSend(res, { type: "failed", step: "快路径", code: null, text: "public/ 里没有要拷贝的改动，走完整构建更安全" });
 					return;
 				}
-				await writeBuildMark(head, "fast", copied);
+				await writeMark(head, "fast", copied);
 			}
 		} else {
 			if (!(await runBuildSteps(res))) return;
-			await writeBuildMark(head, "full");
+			await writeMark(head, "full");
 		}
 
 		const up = await runStep(res, UPLOAD_STEP);
@@ -373,7 +322,7 @@ async function apiBuild(req, res) {
 	busy = "构建";
 	try {
 		if (await runBuildSteps(res)) {
-			await writeBuildMark(head);
+			await writeMark(head);
 			sseSend(res, { type: "done", step: "构建", code: 0, text: `构建完成，标记已写入 dist/.blog-studio-build.json`, head });
 		}
 	} finally {
@@ -385,7 +334,7 @@ async function apiBuild(req, res) {
 async function apiIndexNow(req, res) {
 	sseOpen(res);
 	const head = await gitHead();
-	const step = { label: "indexnow", script: "scripts/indexnow.mjs" };
+	const step = INDEXNOW_STEP;
 	const r = await runStep(res, step);
 	if (r.code !== 0) {
 		sseSend(res, { type: "failed", step: "indexnow", code: r.code, text: "推送失败" });
@@ -403,7 +352,7 @@ async function apiDev(req, res) {
 		res.end();
 		return;
 	}
-	const step = { label: "astro dev", pkg: "astro", tail: ["dev"] };
+	const step = DEV_STEP;
 	const args = stepArgs(step);
 	streamLine(res, step.label, "start", `$ node ${args.join(" ")}`);
 	const child = spawn(process.execPath, args, { cwd: BLOG_ROOT, shell: false, env: childEnv(), windowsHide: true });
