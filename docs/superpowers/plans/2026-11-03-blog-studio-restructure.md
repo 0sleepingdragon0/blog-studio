@@ -184,8 +184,9 @@ git commit -m "refactor: 抽出纯常量 config，去掉 import 即碰磁盘的�
 - Produces:
   - `parse(text) → { eol, hasFrontmatter, entries:[{key,value,line}], keys:Set, body, bad:[{line,text}] }`（原 `parseDoc`，**不抛异常**）
   - `serialize(entries, body, eol) → string`（原 `entriesToText`）
-  - `decodeValue(raw)`、`unquote(text)`、`needsQuote(s)`、`quoteString(s, quote)`、`isEmptyValue(v)`、`sameValue(a,b)`、`normalizeForCompare(v)`、`scalarToText(def,value,original)`、`normalizeIncoming(def,raw)`、`docEndsHere(line)`、`decodeComparable(v)`
-  - 常量 `KEY_LINE_RE` `DATE_RE` `NUMBER_RE` `UNSUPPORTED_START`
+  - `decodeValue(raw)`、`isEmptyValue(v)`、`sameValue(a,b)`、`scalarToText(def,value,original)`、`normalizeIncoming(def,raw)`、`decodeComparable(v)`
+  - 常量 `DATE_RE`
+  - **不导出**（没有外部调用者，导出就是死代码）：`unquote` `needsQuote` `quoteString` `normalizeForCompare` `docEndsHere` `decodeInlineItem` `splitListItems` 和常量 `KEY_LINE_RE` `NUMBER_RE` `UNSUPPORTED_START`。执行本任务时按 spec §2"不写没人调用的代码"收窄了原计划的导出清单——`server.mjs` 接线后真正引用的是 8 个（`parse` `serialize` `isEmptyValue` `sameValue` `scalarToText` `normalizeIncoming` `decodeComparable` `DATE_RE`），`decodeValue` 的调用者是 `test/frontmatter.test.mjs`。
 
 - [ ] **Step 1: 写失败的测试**
 
@@ -268,9 +269,7 @@ Expected: FAIL —— 模块 `src/content/frontmatter.mjs` 不存在。
 ```js
 import {
 	parse as parseDoc, serialize as entriesToText,
-	decodeValue, unquote, needsQuote, quoteString, isEmptyValue, sameValue,
-	normalizeForCompare, scalarToText, normalizeIncoming, docEndsHere, decodeComparable,
-	KEY_LINE_RE, DATE_RE, NUMBER_RE,
+	isEmptyValue, sameValue, scalarToText, normalizeIncoming, decodeComparable, DATE_RE,
 } from "./src/content/frontmatter.mjs";
 ```
 
