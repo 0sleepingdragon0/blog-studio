@@ -18,7 +18,7 @@
 | 另两处图片 | `public/images/`、`src/assets/images/`（后者参与构建，前者原样拷贝） |
 | 配置 | `src/config/` — 28 项：26 个 `.ts`（其中 `index.ts` 只是汇总导出，真正可改的是 25 个）+ `FooterConfig.html` + `README.md` |
 | 脚本 | `scripts/` — 11 个文件（`probe-friends.test.ts` 是测试） |
-| 构建产物 | `dist/` **存在但已经过期**：实测 `dist/index.html` 是 2026-11-02 21:32，而 `src/content/posts/how-this-blog-works.md` 在 2026-11-03 00:05 被改写过，新描述在 `dist/` 里 grep 不到。所以"dist 在不在"完全不能当作"dist 可用"的证据 |
+| 构建产物 | `dist/` **存在但已经过期**：实测 `dist/index.html` 是 2026-11-02 21:32，而 `src/content/posts/how-this-blog-works.md` 在 2026-11-03 00:05 被改写过，新描述在 `dist/` 里 grep 不到。所以"dist 在不在"完全不能当作"dist 可用"的证据。<br>2026-11-03 更新：blog-studio 跑过完整链以后，`dist/.blog-studio-build.json` 现在有了（`{ head: bf339cc8…, builtAt, via: "full", by: "blog-studio" }`），这一份 `dist/` 和 HEAD 对得上。**但判断规则不变**——照旧只认标记文件对当前 HEAD，不认 `dist/` 存在或 mtime |
 
 内容集合定义在 `src/content.config.ts`：`glob({ pattern: "**/*.{md,mdx}", base: "./src/content/posts" })`。
 
@@ -84,6 +84,15 @@ node scripts/indexnow.mjs                ← 实测可用，20 条 URL，返回 
 - **改 `public/` 里单个文件时别全套重建**。拷进 `dist/` 再 `wrangler pages deploy dist --project-name darknight` 即可，wrangler 会报 `Uploaded 1 files (359 already uploaded)`。前提：`dist/` 是当前 HEAD 构建的 **且** `git status --porcelain` 为空。
   **怎么知道前一条成立**：不能靠 `dist/` 存在、也不能只靠 mtime（见 §1 那个过期例子）。做法是每次构建完，由工具往 `dist/.blog-studio-build.json` 写 `{ head, builtAt }`，用之前跟当前 HEAD 比。这文件在 `dist/` 里，会被上传到 Pages——一个几百字节的 json，无所谓；嫌脏就在 `public/` 加 `.gitignore` 式排除，但 Pages 没有 ignore，所以接受它上传。没有这个标记文件的 `dist/`（比如手工 `astro build` 出来的）一律当过期处理，走完整构建。
 
+### 实测补记（2026-11-03，blog-studio 第一次把这条链整跑通）
+
+- **上面那串 `./node_modules/.bin/*` 是给人在 shell 里敲的，工具 spawn 不了。** 实测 `spawn('./node_modules/.bin/astro', ['build'], { shell: false })` → `ENOENT`（这些 shim 是 POSIX `/bin/sh` 脚本，Windows 下不是可执行文件；`shell: true` 又被中文路径 + GBK 坑）。能用的形式：读 `node_modules/<pkg>/package.json` 的 `bin` 字段 → `fs.realpathSync` → `spawn(process.execPath, [entryJs, ...args])`。实测退出码全 0：`astro` / `tsx` / `pagefind` / `wrangler`。pnpm 布局下 realpath 会落到 `.pnpm/astro@7.0.2_…\node_modules\astro\bin\astro.mjs` 这种长路径，属正常。
+  **踩过的坑（2026-11-03，用户点部署时撞出来的）**：`spawn(entryJs, args)` 少写 `process.execPath` 时，Windows 报 `spawn EFTYPE` + 退出码 `-1`——长得像"登录态坏了"，其实是压根没起进程。认法：`stderr` 里有 `EFTYPE`/`ENOENT` 且 `code === -1` ⇒ 工具的 spawn 写错了，别让人去 `wrangler login`。
+- **跑完整链不会弄脏工作区。** 实测构建前后 `git status --porcelain` 都是空：`src/constants/icons.ts`、`src/constants/lqips.json`、`src/constants/friend-avatar-colors.json` 这三个由脚本写回的**已跟踪**文件是幂等的（LQIP 报 `Found 7 images, 0 new to process`，取色报 `0 cached, 0 updated`）。意义：脏树门禁里的 `D`/`M` 一定是真人改的内容，不是构建噪音；"构建完再提交"这条路不会造出假脏。
+- **`astro build` 成功时也会吐一堆 WARN**，别当失败：5 条 `/assets/images/analytics/*` + 8 条 `../content/posts/jiangyue-renjian-yicheng/*.webp` 的 `didn't resolve at build time`，外加 chunk > 500 kB 的提醒，退出码仍是 0。实测本次耗时 `astro build 13.6 s`、`pagefind 0.3 s`（索引 7 页 / 1239 词，6 个页面无 `<html>` 被跳过）。
+- **`subset-fonts.ts` 现在是个空转步骤**：实测打印 `No local fonts with subset: true found. Skipping.` 后退出码 0。链里留着它只是为了和 `deploy:cf` 一致，看到它秒过不是坏了。
+- **下架 = rename，不是 delete**：移到 `_quarantine/` 之后 `git status` 是 `D src/content/posts/post-b.md` + `?? _quarantine/`。按文件名逐个 `git add` 时**不能**对删除路径做 `realpathSync`（文件已经不在了，ENOENT），要用 `path.resolve` + 越界校验；实测这样提交得到 `delete mode 100644`，且同名隔离副本仍是未跟踪状态。
+
 ---
 
 ## 4. 线上环境
@@ -96,7 +105,10 @@ node scripts/indexnow.mjs                ← 实测可用，20 条 URL，返回 
 | 文章 URL | `/posts/<slug>/` |
 | `site_url` | `https://darknight.website`（驱动 canonical / og / sitemap / RSS；在 `*.pages.dev` 预览时 canonical 指向真域名是**正确行为**） |
 | sitemap | `https://darknight.website/sitemap-index.xml` |
-| IndexNow 密钥 | `public/e7e867362039a34862ad033c571f2beb.txt`（文件名去掉扩展必须等于文件内容；不是机密，公开是协议要求） |
+| IndexNow 密钥 | `public/e7e867362039a34862ad033c571f2beb.txt`（文件名去掉扩展必须等于文件内容；不是机密，公开是协议要求）。实测 2026-11-03 从 blog-studio spawn `node scripts/indexnow.mjs` → `20 条 URL → IndexNow HTTP 200 OK`，退出码 0 |
+| wrangler 登录态 | 实测 2026-11-03：`wrangler whoami` 退出码 0，账号已登录（邮箱 / Account ID 已抹除），token 权限含 `pages (write)` → 部署前的登录态门禁能过。版本 `4.102.0`（提示可升 `4.156.2`，没升） |
+| 每次部署的独立 URL | 实测 2026-11-03（第一次真部署）：形态是 **`https://<8 位 hex>.<项目别名>.pages.dev`**，点分隔，例 `https://00ee343d.darknight-alp.pages.dev`。wrangler 结尾输出的 `Deployment complete! Take a peek over at …` 就是它。⚠️ **不是** `<hex>-<project>.pages.dev`——短横线那是别的形态，正则按点写。两个附带事实：① 这类 URL 的页面响应带 `x-robots-tag: noindex`（生产别名和自定义域名不带）；② 它直接 serve 本次上传的 `dist/`，不吃域名缓存，所以拿它验收"线上新内容"最可靠 |
+| 域名 robots.txt | 实测 2026-11-03：`darknight.website/robots.txt` 约 2.7 KB，前面一整块是 Cloudflare 自动注入的 Content-Signal / AI 爬虫规则，**我们自己的 `User-agent: *` + `Disallow: /_astro/` + `Sitemap:` 被挪到了末尾**，内容没丢。而 `*.pages.dev` 上 serve 的是原始 86 字节 `dist/robots.txt`。所以"robots.txt 长得不一样"≠ 构建丢了文件，是 CDN 在改 |
 | Bing 验证 | `public/BingSiteAuth.xml` |
 | ~~阿里云 ECS~~ | **2026-11-03 已下线，不再维护**。仓库里的 `deploy/` 目录（`nginx-blog.conf`、`post-receive`）已删除，实测现在不存在；但 `server` 这个 git remote **仍留在配置里**（指向已下线主机（地址已抹除），实测还在），已经是死的——别碰、别提、别"顺手恢复" |
 
@@ -138,7 +150,7 @@ node scripts/indexnow.mjs                ← 实测可用，20 条 URL，返回 
 | Node | `v24.21.0`，在 PATH 上（内置 fetch / `node:` 前缀模块都能用） |
 | pnpm | **不在 PATH**。要用的话 `corepack pnpm …` |
 | python | 不在 PATH |
-| `code` CLI | **在 PATH**：`/d/Microsoft VS Code/bin/code` —— "在编辑器里打开文件"这个逃生口直接能用 |
+| `code` CLI | **在 PATH**：`/d/Microsoft VS Code/bin/code` —— "在编辑器里打开文件"这个逃生口直接能用。spawn 时别走这个 shim，实测真身是 `D:\Microsoft VS Code\Code.exe`；`spawn(Code.exe, [绝对路径], { shell:false, detached:true })` 实测 2026-11-03 起得来进程，接口回 `{ ok:true, editor:"D:\\Microsoft VS Code\\Code.exe" }` |
 | 平台 | win32，Git Bash。工作区路径含中文（`D:\服务器测试`），`spawn` 必须 `shell:false` + 参数数组 |
 | 上游编辑器端口 | 4323。blog-studio 用 **4324** |
 | `astro dev` | 4321 |
