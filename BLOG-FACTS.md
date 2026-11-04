@@ -161,6 +161,7 @@ node scripts/indexnow.mjs                ← 实测可用，20 条 URL，返回 
 | SSE 错误不变量 | SSE 任务函数一旦抛异常，`finally` 的 `res.end()` 会先关流，顶层 catch 的 `sseSend` 因 `writableEnded` 发不出任何事件——前端看流干挂。实测 2026-11-04 踩到：任务壳必须在 catch 里就地 emit `failed` 再收尾。落点 `src/http/task.mjs` |
 | siteConfig.ts 值区间 | 顶层键的"值区间"会混进**下一个键的注释行**（注释在键之前）。实测 2026-11-04：按区间替换会吃掉下个键的注释，只能行级替换。单行标量的判定是"冒号后第一行非空且以逗号收尾"。落点 `src/config-forms/site-codec.mjs` |
 | 上游编辑器端口 | 4323。blog-studio 用 **4324** |
+| musicConfig 现状 | 实测 2026-11-05：用户已手填 3 首歌（Starry / Evening Fall (Harp) / Late Night Radio，多行条目格式）+ 3 个 mp3 在 `public/assets/music/`；sidebarConfig 的 music 组件 enable 已开，导航栏入口由 `showInNavbar` 管。音乐域保存会把 playlist 规范化成单行条目（数据逐键保留） |
 | `astro dev` | 4321 |
 
 ---
