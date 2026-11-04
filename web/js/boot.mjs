@@ -6,6 +6,7 @@ import * as posts from "./panels/posts.mjs";
 import * as editor from "./panels/editor.mjs";
 import * as deploy from "./panels/deploy.mjs";
 import * as quarantine from "./panels/quarantine.mjs";
+import * as friends from "./panels/friends.mjs";
 import * as gates from "./gates.mjs";
 
 posts.bind({ openPost: editor.openPost, openSpecPage: (f) => editor.openPost(f, "spec") });
@@ -28,6 +29,7 @@ quarantine.bind({
 	loadGit: deploy.loadGit,
 	openPost: editor.openPost,
 });
+friends.bind({ loadGit: deploy.loadGit });
 gates.bindGate({ runDeploy: deploy.runDeploy, openCommit: deploy.openCommit });
 gates.bindConflict({
 	reload: () => editor.openPost(S.file),
@@ -55,6 +57,7 @@ async function boot() {
 	await quarantine.loadQuarantine();
 	await deploy.loadStats();
 	await deploy.loadDeployments();
+	await friends.loadFriends();
 	const first = [...S.posts].sort((a, b) => String(b.published).localeCompare(String(a.published)))[0];
 	if (first) await editor.openPost(first.file);
 }

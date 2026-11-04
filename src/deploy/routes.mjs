@@ -1,43 +1,10 @@
-// deploy 域的路由表：五条任务 POST + 回滚（都要么是 SSE 长任务要么改线上状态，res 只在这一层出现）。
-// sseTask = 开流 + 抢锁 + 跑 + 放锁收尾；plainTask 是同一套去掉锁的壳，给 indexnow / dev 用——
-// 这两条从来不抢锁，是行为不是笔误（astro dev 长驻进程一旦持锁，之后所有部署都被自己挡死）。
+// deploy 域的路由表：五条任务 POST + 回滚（都要么是 SSE 长任务要么改线上状态）。
+// sseTask/plainTask 壳在 http/task.mjs（friends 域也用）；indexnow / dev 不抢锁是行为不是笔误。
 import * as pipeline from "./pipeline.mjs";
 import * as cloudflare from "./cloudflare.mjs";
 import { readHistory } from "./history.mjs";
-import * as lock from "./lock.mjs";
-import { sseOpen, sseSend, sendJson, readBody, mapError } from "../http/respond.mjs";
-
-async function sseTask(res, label, run) {
-	sseOpen(res);
-	if (!lock.acquire(label)) {
-		sseSend(res, { type: "failed", step: "门禁", code: null, text: `已经有一个任务在跑：${lock.held()}` });
-		res.end();
-		return;
-	}
-	try {
-		await run((e) => sseSend(res, e));
-	} catch (err) {
-		// SSE 任务一旦抛异常，finally 的 res.end() 会先关流，顶层 catch 的 sseSend 就发不出去了
-		// （writableEnded 直接 return）——必须在这里把 failed 发掉，不然前端只能看流干挂着。
-		const { status } = mapError(err);
-		sseSend(res, { type: "failed", step: "服务端", code: status, text: String(err?.message || err) });
-	} finally {
-		lock.release();
-		res.end();
-	}
-}
-
-async function plainTask(res, run) {
-	sseOpen(res);
-	try {
-		await run((e) => sseSend(res, e));
-	} catch (err) {
-		const { status } = mapError(err);
-		sseSend(res, { type: "failed", step: "服务端", code: status, text: String(err?.message || err) });
-	} finally {
-		res.end();
-	}
-}
+import { sseTask, plainTask } from "../http/task.mjs";
+import { sendJson, readBody } from "../http/respond.mjs";
 
 export const GET = {
 	// 工具自己的部署/推送记录（history/deploy.json），只读

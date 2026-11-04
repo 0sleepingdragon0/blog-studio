@@ -1,5 +1,5 @@
-// 同一时刻只让一个构建/部署在跑——取代原先散在 server.mjs 里的那个裸全局 busy。
-// 范围是行为不是风格：只有 /api/deploy、/api/deploy/fast、/api/build 抢这把锁。
+// 同一时刻只让一个"会互相踩的任务"在跑：部署 / 构建 / 友链探测 / 友链取色。
+// 放进 shared 的理由（依赖规则 4）：被 deploy 和 friends 两个域用，且不含任何业务语义。
 // /api/indexnow 不抢（推一次 URL 不该挡住部署），/api/dev 更不抢（astro dev 是长驻进程，
 // 抢了就一直不放手，之后所有部署都会收到"已经有一个任务在跑"）。
 let current = null;

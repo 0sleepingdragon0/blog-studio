@@ -40,6 +40,22 @@
 					<ul class="posts" id="spec-pages"></ul>
 				</div>
 				<div class="card">
+					<h2>
+						友链 <span class="note-small" id="friends-meta"></span>
+						<span class="spacer"></span>
+						<button id="btn-friend-add" class="tiny primary">添加</button>
+					</h2>
+					<div class="body">
+						<div class="row" style="margin-bottom:8px">
+							<button id="btn-friends-probe" class="tiny">探测延迟</button>
+							<button id="btn-friends-colors" class="tiny">头像取色</button>
+							<button id="btn-friends-reload" class="tiny ghost">刷新</button>
+						</div>
+						<div class="gitline" id="friends-line">加载中…</div>
+						<p class="note-small" id="friends-latency" style="margin-top:6px"></p>
+					</div>
+				</div>
+				<div class="card">
 					<h2>隔离区 <span class="note-small">下架的文件都在这儿</span></h2>
 					<ul class="posts" id="quarantine"></ul>
 				</div>
@@ -147,6 +163,29 @@
 				<button id="gate-commit" class="primary">提交后部署</button>
 				<button id="gate-force">确定要带着未提交改动部署</button>
 				<button id="gate-cancel" class="ghost">取消</button>
+			</div>
+		</dialog>
+
+		<dialog id="dlg-friend">
+			<h3 id="dlg-friend-title">添加友链</h3>
+			<div class="dbody">
+				<label class="field"><span class="cap"><span>站点名称</span><code>title</code></span><input id="friend-title" /></label>
+				<label class="field"><span class="cap"><span>头像地址</span><code>imgurl</code></span><input id="friend-imgurl" placeholder="https://…/avatar.png" /></label>
+				<label class="field"><span class="cap"><span>一句话描述</span><code>desc</code></span><input id="friend-desc" /></label>
+				<label class="field"><span class="cap"><span>站点地址</span><code>siteurl</code></span><input id="friend-siteurl" placeholder="https://…" /></label>
+				<div class="grid">
+					<label class="field"><span class="cap"><span>权重（大的靠前）</span><code>weight</code></span><input id="friend-weight" type="number" step="1" value="10" /></label>
+					<div class="checkrow" style="align-self:end;padding-bottom:8px">
+						<input type="checkbox" id="friend-enabled" checked />
+						<label for="friend-enabled">启用（enabled）</label>
+					</div>
+				</div>
+				<label class="field"><span class="cap"><span>RSS（可选）</span><code>rss</code></span><input id="friend-rss" placeholder="https://…/rss.xml" /></label>
+				<p class="note-small" id="friend-linkback"></p>
+			</div>
+			<div class="dfoot">
+				<button id="friend-cancel" class="ghost">取消</button>
+				<button id="friend-save" class="primary">保存进 friendsConfig.ts</button>
 			</div>
 		</dialog>
 
