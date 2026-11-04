@@ -14,13 +14,13 @@ import { GET as mediaGET, POST as mediaPOST } from "./media/routes.mjs";
 import { GET as specPagesGET, POST as specPagesPOST } from "./spec-pages/routes.mjs";
 import { GET as statsGET } from "./stats/routes.mjs";
 import { POST as editorPOST } from "./editor/routes.mjs";
-import { POST as deployPOST } from "./deploy/routes.mjs";
+import { GET as deployGET, POST as deployPOST } from "./deploy/routes.mjs";
 import { repoRel } from "./shared/paths.mjs";
 import { gitHead } from "./shared/proc.mjs";
 import { portBusy } from "./shared/net.mjs";
 import path from "node:path";
 
-const GET = { ...postsGET, ...repoGET, ...mediaGET, ...specPagesGET, ...statsGET };
+const GET = { ...postsGET, ...repoGET, ...mediaGET, ...specPagesGET, ...statsGET, ...deployGET };
 const POST = { ...postsPOST, ...repoPOST, ...editorPOST, ...deployPOST, ...specPagesPOST, ...mediaPOST };
 
 async function serveIndex(res) {

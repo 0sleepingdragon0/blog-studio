@@ -17,6 +17,8 @@ export const PUBLIC_DIR = path.join(BLOG_ROOT, "public");
 // 工具自己的运行时数据（ROADMAP F）：部署历史，不进博客仓库，gitignore 掉。
 export const HISTORY_DIR = path.join(REPO_DIR, "history");
 export const HISTORY_FILE = path.join(HISTORY_DIR, "deploy.json");
+// Cloudflare API token（ROADMAP C 回滚用）：wrangler 登录态管不到 REST rollback，得单独给。
+export const CF_TOKEN_FILE = path.join(REPO_DIR, ".cf-token");
 
 export const HOST = "127.0.0.1";
 export const PORT = Number(process.env.BLOG_STUDIO_PORT || 4324);
