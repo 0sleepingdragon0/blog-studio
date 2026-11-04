@@ -57,6 +57,25 @@ export function readBody(req, limit = 4 * 1024 * 1024) {
 	});
 }
 
+/** 原始字节请求体（ROADMAP B 图片上传用）：不做 JSON 解析，攒满 Buffer 返回。超限 413。 */
+export function readRawBody(req, limit = 20 * 1024 * 1024) {
+	return new Promise((resolve, reject) => {
+		const chunks = [];
+		let size = 0;
+		req.on("data", (c) => {
+			size += c.length;
+			if (size > limit) {
+				reject(apiError(413, `请求体过大（上限 ${(limit / 1048576).toFixed(0)} MB）`));
+				req.destroy();
+				return;
+			}
+			chunks.push(c);
+		});
+		req.on("end", () => resolve(Buffer.concat(chunks)));
+		req.on("error", reject);
+	});
+}
+
 export function sha256(buf) {
 	return crypto.createHash("sha256").update(buf).digest("hex");
 }

@@ -10,7 +10,7 @@ import { FIELDS } from "./posts/schema.mjs";
 import * as postsService from "./posts/service.mjs";
 import { GET as postsGET, POST as postsPOST } from "./posts/routes.mjs";
 import { GET as repoGET, POST as repoPOST } from "./repo/routes.mjs";
-import { GET as mediaGET } from "./media/routes.mjs";
+import { GET as mediaGET, POST as mediaPOST } from "./media/routes.mjs";
 import { GET as specPagesGET, POST as specPagesPOST } from "./spec-pages/routes.mjs";
 import { GET as statsGET } from "./stats/routes.mjs";
 import { POST as editorPOST } from "./editor/routes.mjs";
@@ -21,7 +21,7 @@ import { portBusy } from "./shared/net.mjs";
 import path from "node:path";
 
 const GET = { ...postsGET, ...repoGET, ...mediaGET, ...specPagesGET, ...statsGET };
-const POST = { ...postsPOST, ...repoPOST, ...editorPOST, ...deployPOST, ...specPagesPOST };
+const POST = { ...postsPOST, ...repoPOST, ...editorPOST, ...deployPOST, ...specPagesPOST, ...mediaPOST };
 
 async function serveIndex(res) {
 	const file = path.join(WEB_DIR, "index.html");
