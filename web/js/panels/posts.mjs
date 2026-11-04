@@ -1,11 +1,14 @@
-// 文章列表面板。openPost 由 boot 注入（跨面板不互相 import，spec §3 边界表）。
+// 文章列表面板（含固定页列表，ROADMAP A2）。openPost / openSpecPage 由 boot 注入
+// （跨面板不互相 import，spec §3 边界表）。
 import { S, $, el, HEX_RE } from "../state.mjs";
 import { getJSON } from "../api.mjs";
 
 let openPost = null;
+let openSpecPage = null;
 
 export function bind(deps) {
 	openPost = deps.openPost;
+	openSpecPage = deps.openSpecPage;
 }
 
 export function renderPosts() {
@@ -41,4 +44,22 @@ export async function loadPosts() {
 	const j = await getJSON("/api/posts");
 	S.posts = j.posts;
 	renderPosts();
+}
+
+export function renderSpecPages(files) {
+	const box = $("#spec-pages");
+	box.textContent = "";
+	for (const f of files) {
+		const li = el("li", f === S.file ? "active" : "");
+		const t = el("div", "t");
+		t.appendChild(el("span", "", f.split("/").pop()));
+		li.appendChild(t);
+		li.onclick = () => openSpecPage(f);
+		box.appendChild(li);
+	}
+}
+
+export async function loadSpecPages() {
+	const j = await getJSON("/api/spec-pages");
+	renderSpecPages(j.files);
 }

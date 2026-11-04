@@ -14,7 +14,7 @@ function roots() {
 	if (!REAL) {
 		const root = fs.realpathSync(BLOG_ROOT);
 		const posts = path.join(root, "src", "content", "posts");
-		REAL = { root, posts, quarantine: path.join(posts, "_quarantine") };
+		REAL = { root, posts, quarantine: path.join(posts, "_quarantine"), spec: path.join(root, "src", "content", "spec") };
 	}
 	return REAL;
 }
@@ -22,6 +22,20 @@ function roots() {
 export function inside(rootDir, target) {
 	const rel = path.relative(rootDir, target);
 	return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
+}
+
+/** 固定页（ROADMAP A2）：src/content/spec/ 下的 .md/.mdx。没有隔离区概念——固定页不下架。 */
+export function resolveSpecPage(file) {
+	const name = String(file ?? "").trim();
+	if (!name) throw apiError(400, "缺少 file 参数");
+	if (!EXT_RE.test(name)) throw apiError(400, `只接受 .md / .mdx，收到 ${name}`);
+	const { root, spec } = roots();
+	const base = name.includes("/") || name.includes("\\") ? root : spec;
+	const target = realExisting(path.resolve(base, name), `文件不存在：${name}`);
+	if (!inside(root, target)) throw apiError(403, "路径越出了博客仓库");
+	if (!inside(spec, target)) throw apiError(403, "这个文件不在 src/content/spec 里");
+	if (!fs.statSync(target).isFile()) throw apiError(404, "文件不存在");
+	return target;
 }
 
 export function resolvePost(file) {

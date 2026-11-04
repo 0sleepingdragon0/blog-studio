@@ -13,6 +13,10 @@ export const S = {
 	rawOrder: [],
 	loadedSnapshot: "",
 	running: false,
+	// 当前编辑对象："post" = src/content/posts/ 的文章，"spec" = src/content/spec/ 的固定页（ROADMAP A2）
+	mode: "post",
+	// 固定页正文含 MDX 组件语法时为 false：不渲染预览（ROADMAP A2 的坑），只留"在编辑器里打开"
+	previewAllowed: true,
 };
 
 let pendingDeploy = null;

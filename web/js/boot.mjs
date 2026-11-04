@@ -8,11 +8,12 @@ import * as deploy from "./panels/deploy.mjs";
 import * as quarantine from "./panels/quarantine.mjs";
 import * as gates from "./gates.mjs";
 
-posts.bind({ openPost: editor.openPost });
+posts.bind({ openPost: editor.openPost, openSpecPage: (f) => editor.openPost(f, "spec") });
 editor.bind({
 	renderPosts: posts.renderPosts,
 	loadPosts: posts.loadPosts,
 	loadGit: deploy.loadGit,
+	loadSpecPages: posts.loadSpecPages,
 	showConflict: gates.showConflict,
 });
 deploy.bind({
@@ -47,6 +48,7 @@ async function boot() {
 	S.images = images.images;
 	S.fields = (await getJSON("/api/fields")).fields;
 	posts.renderPosts();
+	await posts.loadSpecPages();
 	await deploy.loadGit();
 	await quarantine.loadQuarantine();
 	const first = [...S.posts].sort((a, b) => String(b.published).localeCompare(String(a.published)))[0];
