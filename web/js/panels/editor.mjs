@@ -2,7 +2,7 @@
 // renderPosts、loadPosts、loadGit、showConflict 由 boot 注入（跨面板不互相 import）。
 import { S, $ } from "../state.mjs";
 import { getJSON, postJSON } from "../api.mjs";
-import { controlFor, readForm } from "../form.mjs";
+import { controlFor, readForm, setFormRerender } from "../form.mjs";
 import { renderMarkdown } from "../markdown.mjs";
 import { toast, wrap } from "../toast.mjs";
 
@@ -19,6 +19,7 @@ export function bind(deps) {
 	loadGit = deps.loadGit;
 	loadSpecPages = deps.loadSpecPages;
 	showConflict = deps.showConflict;
+	setFormRerender(renderForm);
 
 	$("#btn-save").onclick = () => savePost(false);
 	$("#btn-promote").onclick = () => promotePost();

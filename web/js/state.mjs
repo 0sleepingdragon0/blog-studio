@@ -17,6 +17,8 @@ export const S = {
 	mode: "post",
 	// 固定页正文含 MDX 组件语法时为 false：不渲染预览（ROADMAP A2 的坑），只留"在编辑器里打开"
 	previewAllowed: true,
+	// 上传新图后服务端给的建议色（ROADMAP B）：手调的 imageColor 不许被覆盖，采不采用用户点按钮
+	suggestedColor: null,
 };
 
 let pendingDeploy = null;
