@@ -5,6 +5,7 @@ export const S = {
 	fields: [],
 	images: [],
 	friends: [],
+	music: null,
 	git: null,
 	file: null,
 	data: {},

@@ -56,6 +56,29 @@
 					</div>
 				</div>
 				<div class="card">
+					<h2>
+						音乐 <span class="note-small" id="music-meta"></span>
+						<span class="spacer"></span>
+						<button id="btn-music-add" class="tiny primary">加曲目</button>
+					</h2>
+					<div class="body">
+						<div class="row" style="margin-bottom:8px">
+							<label class="checkrow"><input type="checkbox" id="music-navbar" /> 导航栏入口</label>
+							<label class="checkrow"><input type="checkbox" id="music-lyrics" /> 歌词</label>
+							<select id="music-mode" style="width:auto"><option value="local">本地列表</option><option value="meting">Meting 歌单</option></select>
+							<input type="number" id="music-volume" min="0" max="1" step="0.05" style="width:70px" title="音量 0-1" />
+							<select id="music-playmode" style="width:auto"><option value="list">列表循环</option><option value="one">单曲循环</option><option value="random">随机</option></select>
+							<button id="btn-music-save" class="tiny primary">保存开关</button>
+						</div>
+						<div class="gitline" id="music-line">加载中…</div>
+						<div class="row" style="margin-top:8px">
+							<button id="btn-music-upload" class="tiny">上传音频</button>
+							<input type="file" id="music-audio-input" accept=".mp3,.m4a,.ogg,.flac,.wav" class="hidden" />
+							<span class="note-small">音频 ≤25MB（Pages 单文件硬限），落 public/assets/music/；侧边栏开关在 sidebarConfig.ts（已开）</span>
+						</div>
+					</div>
+				</div>
+				<div class="card">
 					<h2>隔离区 <span class="note-small">下架的文件都在这儿</span></h2>
 					<ul class="posts" id="quarantine"></ul>
 				</div>
@@ -200,6 +223,21 @@
 			<div class="dfoot">
 				<button id="friend-cancel" class="ghost">取消</button>
 				<button id="friend-save" class="primary">保存进 friendsConfig.ts</button>
+			</div>
+		</dialog>
+
+		<dialog id="dlg-music">
+			<h3 id="dlg-music-title">加曲目</h3>
+			<div class="dbody">
+				<label class="field"><span class="cap"><span>歌曲名称</span><code>name</code></span><input id="music-item-name" /></label>
+				<label class="field"><span class="cap"><span>艺术家</span><code>artist</code></span><input id="music-item-artist" /></label>
+				<label class="field"><span class="cap"><span>音频文件</span><code>url</code></span><select id="music-item-url"></select></label>
+				<label class="field"><span class="cap"><span>封面（可选）</span><code>cover</code></span><select id="music-item-cover"></select></label>
+				<label class="field"><span class="cap"><span>歌词 LRC（可选，歌词内容本身，不是文件）</span><code>lrc</code></span><textarea id="music-item-lrc" rows="6" style="font-family:var(--mono);font-size:12px"></textarea></label>
+			</div>
+			<div class="dfoot">
+				<button id="music-item-cancel" class="ghost">取消</button>
+				<button id="music-item-save" class="primary">保存进 musicConfig.ts</button>
 			</div>
 		</dialog>
 
