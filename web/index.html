@@ -98,6 +98,20 @@
 					</div>
 				</div>
 				<div class="card">
+					<h2>
+						Pages 历史版本
+						<span class="spacer"></span>
+						<button id="btn-list-deploys" class="tiny ghost">刷新列表</button>
+					</h2>
+					<div class="body">
+						<div class="gitline" id="deploys-line">加载中…</div>
+						<p class="note-small" style="margin-top:8px">
+							回滚会把生产切回选中的那次部署（域名立即生效）。需要 Cloudflare API token（Pages:Edit）：
+							没有 token 时点回滚会给指引。
+						</p>
+					</div>
+				</div>
+				<div class="card">
 					<h2>构建与部署</h2>
 					<div class="body">
 						<div class="row">

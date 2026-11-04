@@ -56,6 +56,8 @@ export function bind(deps) {
 		$("#log").textContent = "";
 	};
 
+	$("#btn-list-deploys").onclick = () => loadDeployments();
+
 	$("#btn-dev").onclick = async () => {
 		setRunning(true, "astro dev");
 		window.open("http://127.0.0.1:4321", "_blank", "noopener");
@@ -84,6 +86,43 @@ export async function loadStats() {
 	g.appendChild(
 		el("div", "", j.lastIndexnow ? `上次 IndexNow ${j.lastIndexnow.at.slice(0, 16).replace("T", " ")} · HTTP ${j.lastIndexnow.code}` : "还没有 IndexNow 推送记录"),
 	);
+}
+
+/** Pages 历史版本卡（ROADMAP C）：列部署 + 一键回滚。列表失败给一句话，不挡别的卡。 */
+export async function loadDeployments() {
+	const g = $("#deploys-line");
+	if (!g) return;
+	let j;
+	try {
+		j = await getJSON("/api/deploy/list");
+	} catch (e) {
+		g.textContent = "";
+		g.appendChild(el("div", "", `列表拉不到：${e.message}`));
+		return;
+	}
+	g.textContent = "";
+	for (const d of j.deployments.slice(0, 10)) {
+		const row = el("div", "");
+		row.appendChild(el("span", "", `${d.when} · ${d.source} · ${d.branch}`));
+		if (d.url) {
+			const a = el("a", "", " 打开");
+			a.href = d.url;
+			a.target = "_blank";
+			a.rel = "noreferrer";
+			row.appendChild(a);
+		}
+		const rb = el("button", "tiny ghost", " 回滚到这版");
+		rb.style.marginLeft = "6px";
+		rb.onclick = () => rollbackTo(d);
+		row.appendChild(rb);
+		g.appendChild(row);
+	}
+}
+
+function rollbackTo(d) {
+	const note = d.environment === "Production" ? "" : `\n\n注意：这是一次 ${d.environment} 环境的部署。`;
+	if (!confirm(`把生产切回这版？\n\n${d.when} · ${d.source} · ${d.url || d.id}${note}\n\n域名立即生效；部署记录不会被删，随时可以再切回来。`)) return;
+	runDeploy("/api/deploy/rollback", { id: d.id }).then(loadDeployments);
 }
 
 export async function loadGit() {
