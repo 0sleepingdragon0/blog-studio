@@ -70,6 +70,22 @@ export function bind(deps) {
 	};
 }
 
+/** 状态一览（ROADMAP F）：文章/草稿数、dist 与 pagefind 体积、上次部署与推送。只读，失败不挡别的。 */
+export async function loadStats() {
+	const j = await getJSON("/api/stats");
+	const g = $("#stats-line");
+	if (!g) return;
+	const fmt = (b) => (b === null ? "无 dist" : b >= 1048576 ? (b / 1048576).toFixed(1) + " MB" : Math.round(b / 1024) + " KB");
+	g.textContent = "";
+	g.appendChild(el("div", "", `文章 ${j.posts} 篇（草稿 ${j.drafts}） · dist ${fmt(j.distBytes)} · pagefind ${fmt(j.pagefindBytes)}`));
+	g.appendChild(
+		el("div", "", j.lastBuild ? `上次部署 ${j.lastBuild.at.slice(0, 16).replace("T", " ")} · ${j.lastBuild.via} · ${(j.lastBuild.ms / 1000).toFixed(1)}s` : "还没有部署记录（history/deploy.json 会在真实部署后出现）"),
+	);
+	g.appendChild(
+		el("div", "", j.lastIndexnow ? `上次 IndexNow ${j.lastIndexnow.at.slice(0, 16).replace("T", " ")} · HTTP ${j.lastIndexnow.code}` : "还没有 IndexNow 推送记录"),
+	);
+}
+
 export async function loadGit() {
 	const j = await wrap(() => getJSON("/api/git/status"));
 	if (!j) return;

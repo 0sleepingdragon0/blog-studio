@@ -39,6 +39,7 @@ $("#btn-reload").onclick = async () => {
 	await deploy.loadGit();
 	await posts.loadPosts();
 	await quarantine.loadQuarantine();
+	await deploy.loadStats();
 	toast("状态已刷新");
 };
 
@@ -51,6 +52,7 @@ async function boot() {
 	await posts.loadSpecPages();
 	await deploy.loadGit();
 	await quarantine.loadQuarantine();
+	await deploy.loadStats();
 	const first = [...S.posts].sort((a, b) => String(b.published).localeCompare(String(a.published)))[0];
 	if (first) await editor.openPost(first.file);
 }

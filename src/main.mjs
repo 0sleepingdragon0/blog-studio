@@ -12,6 +12,7 @@ import { GET as postsGET, POST as postsPOST } from "./posts/routes.mjs";
 import { GET as repoGET, POST as repoPOST } from "./repo/routes.mjs";
 import { GET as mediaGET } from "./media/routes.mjs";
 import { GET as specPagesGET, POST as specPagesPOST } from "./spec-pages/routes.mjs";
+import { GET as statsGET } from "./stats/routes.mjs";
 import { POST as editorPOST } from "./editor/routes.mjs";
 import { POST as deployPOST } from "./deploy/routes.mjs";
 import { repoRel } from "./shared/paths.mjs";
@@ -19,7 +20,7 @@ import { gitHead } from "./shared/proc.mjs";
 import { portBusy } from "./shared/net.mjs";
 import path from "node:path";
 
-const GET = { ...postsGET, ...repoGET, ...mediaGET, ...specPagesGET };
+const GET = { ...postsGET, ...repoGET, ...mediaGET, ...specPagesGET, ...statsGET };
 const POST = { ...postsPOST, ...repoPOST, ...editorPOST, ...deployPOST, ...specPagesPOST };
 
 async function serveIndex(res) {
