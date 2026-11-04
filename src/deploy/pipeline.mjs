@@ -12,6 +12,7 @@ import { inside } from "../shared/paths.mjs";
 import { UPLOAD_STEP, INDEXNOW_STEP, DEV_STEP, stepArgs } from "./steps.mjs";
 import { writeMark, readMark, fastPathReason } from "./build-mark.mjs";
 import { runStep, runBuildSteps, streamLine, makeStreamer } from "./runner.mjs";
+import { appendHistory } from "./history.mjs";
 
 /** 实测 2026-11-03：本次部署的独立 URL 是 `https://00ee343d.darknight-alp.pages.dev`——
  *  前缀是 8 位 hex + 一个点，不是 hex-短横线。生产别名 `darknight-alp.pages.dev` 没有 hex 前缀。 */
@@ -129,6 +130,9 @@ export async function deploy({ mode = "full", force = false, dryRun = false, fil
 
 	if (!(await checkWranglerAuth(emit)).ok) return;
 
+	// 部署历史（ROADMAP F）：从 whoami 之后计时，只记真实发生的事，演练（dryRun）在上面就 return 了
+	const startedAt = Date.now();
+	let via = "full";
 	let copied = [];
 	if (mode === "fast") {
 		const reason = await fastPathReason(head, dirty);
@@ -143,6 +147,7 @@ export async function deploy({ mode = "full", force = false, dryRun = false, fil
 				return emit({ type: "failed", step: "快路径", code: null, text: "public/ 里没有要拷贝的改动，走完整构建更安全" });
 			}
 			await writeMark(head, "fast", copied);
+			via = "fast";
 		}
 	} else {
 		if (!(await runBuildSteps(emit))) return;
@@ -166,6 +171,7 @@ export async function deploy({ mode = "full", force = false, dryRun = false, fil
 	streamLine(emit, "收尾", "note", `HEAD ${head}`);
 	await verifyOnline(url, emit);
 	emit({ type: "done", step: "部署", code: 0, text: "完成", head, url });
+	appendHistory({ kind: "deploy", head, via, ms: Date.now() - startedAt, url });
 }
 
 export async function build(emit) {
@@ -183,6 +189,7 @@ export async function indexnow(emit) {
 		emit({ type: "failed", step: "indexnow", code: r.code, text: "推送失败" });
 	} else {
 		emit({ type: "done", step: "indexnow", code: 0, text: "推送完成", head });
+		appendHistory({ kind: "indexnow", code: r.code, head });
 	}
 }
 
