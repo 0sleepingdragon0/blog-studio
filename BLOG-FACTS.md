@@ -154,6 +154,12 @@ node scripts/indexnow.mjs                ← 实测可用，20 条 URL，返回 
 | 平台 | win32，Git Bash。工作区路径含中文（`D:\服务器测试`），`spawn` 必须 `shell:false` + 参数数组 |
 | win32 的 `path.isAbsolute` | **把 `"/x"` 也认成绝对路径**（POSIX 风格斜杠开头全中）。实测 2026-11-04：静态服务的 URL pathname 必以 `/` 开头，不先剥掉它再判绝对性，所有正常请求都会被当越界拒掉——重构计划的参考实现就栽在这。落点 `src/http/static.mjs` 的 `resolveStaticPath` |
 | `node --test` 用法 | 裸跑 `node --test` 全绿；`node --test test/` 实测 2026-11-04 失败（把 `test` 当测试文件跑）。README 已注明 |
+| wrangler 部署列表 | `pages deployment list --json`（实测 2026-11-04，v4.102.0）输出**大写开头键**的数组：`Id / Environment / Branch / Source(短 sha) / Deployment(本次部署 URL) / Status("4 hours ago" 相对时间，不是 ISO) / Build(控制台链接)`。**没有 rollback 子命令**（只有 list/tail/delete） |
+| Pages 回滚 API | `POST /accounts/{account_id}/pages/projects/{project}/deployments/{deployment_id}/rollback`，`Authorization: Bearer <token>`，Pages Write 权限，无请求体（实测 2026-11-04 查官方文档；wrangler 的登录态管不到它，工具从 `.cf-token` 或 `CLOUDFLARE_API_TOKEN` 拿）。Account ID 从 `wrangler whoami` 的表格文本里认 32 位 hex |
+| sharp 借用 | `createRequire(path.join(BLOG_ROOT, "package.json"))("sharp")` 实测 2026-11-04 可用（pnpm 布局下解析到 `.pnpm/sharp@0.35.2`）。SVG 输入也能解（librsvg）。工具保持零依赖 |
+| GBK 控制台 curl | **curl -d 直接带中文会毁在入口**（Git Bash 把参数按 GBK 交给 curl，服务端按 UTF-8 解就成乱码）。实测 2026-11-04：测中文写入一律先把 JSON 写成 UTF-8 文件再 `--data-binary @file`。node `fetch` 不经过控制台，无此坑 |
+| SSE 错误不变量 | SSE 任务函数一旦抛异常，`finally` 的 `res.end()` 会先关流，顶层 catch 的 `sseSend` 因 `writableEnded` 发不出任何事件——前端看流干挂。实测 2026-11-04 踩到：任务壳必须在 catch 里就地 emit `failed` 再收尾。落点 `src/http/task.mjs` |
+| siteConfig.ts 值区间 | 顶层键的"值区间"会混进**下一个键的注释行**（注释在键之前）。实测 2026-11-04：按区间替换会吃掉下个键的注释，只能行级替换。单行标量的判定是"冒号后第一行非空且以逗号收尾"。落点 `src/config-forms/site-codec.mjs` |
 | 上游编辑器端口 | 4323。blog-studio 用 **4324** |
 | `astro dev` | 4321 |
 
