@@ -102,6 +102,20 @@
 
 			<div class="ops">
 				<div class="card">
+					<h2>
+						站点配置 <span class="note-small">siteConfig.ts 顶层标量；多行块只读走编辑器</span>
+						<span class="spacer"></span>
+						<button id="btn-site-reload" class="tiny ghost">刷新</button>
+					</h2>
+					<div class="body">
+						<div class="grid" id="site-fields">加载中…</div>
+						<div class="row" style="margin-top:8px">
+							<button id="btn-site-save" class="tiny primary">保存改动</button>
+							<span class="note-small" id="site-readonly"></span>
+						</div>
+					</div>
+				</div>
+				<div class="card">
 					<h2>仓库状态</h2>
 					<div class="body">
 						<div class="gitline" id="git-line">加载中…</div>

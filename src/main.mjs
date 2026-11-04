@@ -14,6 +14,7 @@ import { GET as mediaGET, POST as mediaPOST } from "./media/routes.mjs";
 import { GET as specPagesGET, POST as specPagesPOST } from "./spec-pages/routes.mjs";
 import { GET as statsGET } from "./stats/routes.mjs";
 import { GET as friendsGET, POST as friendsPOST } from "./friends/routes.mjs";
+import { GET as configGET, POST as configPOST } from "./config-forms/routes.mjs";
 import { POST as editorPOST } from "./editor/routes.mjs";
 import { GET as deployGET, POST as deployPOST } from "./deploy/routes.mjs";
 import { repoRel } from "./shared/paths.mjs";
@@ -21,8 +22,8 @@ import { gitHead } from "./shared/proc.mjs";
 import { portBusy } from "./shared/net.mjs";
 import path from "node:path";
 
-const GET = { ...postsGET, ...repoGET, ...mediaGET, ...specPagesGET, ...statsGET, ...deployGET, ...friendsGET };
-const POST = { ...postsPOST, ...repoPOST, ...editorPOST, ...deployPOST, ...specPagesPOST, ...mediaPOST, ...friendsPOST };
+const GET = { ...postsGET, ...repoGET, ...mediaGET, ...specPagesGET, ...statsGET, ...deployGET, ...friendsGET, ...configGET };
+const POST = { ...postsPOST, ...repoPOST, ...editorPOST, ...deployPOST, ...specPagesPOST, ...mediaPOST, ...friendsPOST, ...configPOST };
 
 async function serveIndex(res) {
 	const file = path.join(WEB_DIR, "index.html");
