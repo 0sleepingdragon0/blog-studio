@@ -9,7 +9,7 @@ export const GET = {
 };
 
 export const POST = {
-	// 图片上传走原始字节（不做 multipart），文件名经 ?name= 传，服务端校验
+	// 图片上传走原始字节（不做 multipart），文件名和落盘目标经 ?name=&target= 传，服务端校验
 	"/api/media/image": async (req, res, query) =>
-		sendJson(res, 200, await processImage(await readRawBody(req), query.get("name"))),
+		sendJson(res, 200, await processImage(await readRawBody(req), query.get("name"), query.get("target") ?? "posts")),
 };
