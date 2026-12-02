@@ -8,18 +8,18 @@ import { apiError, sha256 } from "../http/respond.mjs";
 import { ConflictWrite } from "../posts/errors.mjs";
 
 export function makeObjectConfig({ file, parse, apply, editable, readonly, verify }) {
-	const abs = path.join(BLOG_ROOT, file);
+	const abs = () => path.join(BLOG_ROOT, file);
 	return {
 		file,
 		get() {
-			const buf = fs.readFileSync(abs);
+			const buf = fs.readFileSync(abs());
 			const parsed = parse(buf.toString("utf8"));
 			return { file, contentHash: sha256(buf), editable: editable(parsed), readonly: readonly(parsed) };
 		},
 		save(payload) {
 			const values = payload.values && typeof payload.values === "object" ? payload.values : {};
 			if (!Object.keys(values).length) throw apiError(400, "没有要改的键");
-			const buf = fs.readFileSync(abs);
+			const buf = fs.readFileSync(abs());
 			const currentHash = sha256(buf);
 			if (!payload.force && payload.contentHash && payload.contentHash !== currentHash) {
 				throw new ConflictWrite(payload.contentHash, currentHash, { file });
@@ -28,8 +28,8 @@ export function makeObjectConfig({ file, parse, apply, editable, readonly, verif
 			const after = apply(parse(before), values);
 			const gate = verify(before, after, values);
 			if (!gate.ok) throw apiError(422, `${file} 的 round-trip 检查不通过：${gate.reason}`, gate.detail);
-			fs.writeFileSync(abs, after, "utf8");
-			return { ok: true, file, changed: Object.keys(values), contentHash: sha256(fs.readFileSync(abs)) };
+			fs.writeFileSync(abs(), after, "utf8");
+			return { ok: true, file, changed: Object.keys(values), contentHash: sha256(fs.readFileSync(abs())) };
 		},
 	};
 }

@@ -74,7 +74,7 @@ export function bind() {
 		btn.disabled = true;
 		btn.textContent = "取线上文件…";
 		g.textContent = "";
-		g.appendChild(line("正在打 darknight.website 和 darknight-alp.pages.dev，各取 robots / sitemap / 密钥文件…"));
+		g.appendChild(line("正在打站点域名和 Pages 别名，各取 robots / sitemap / 密钥文件…"));
 		try {
 			const j = await getJSON("/api/search/check");
 			S.search = j;

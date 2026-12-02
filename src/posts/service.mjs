@@ -208,7 +208,7 @@ export function create(payload) {
 		lang: String(data.lang ?? "zh-CN").trim(),
 		pinned: false,
 		pinnedOrder: null,
-		author: String(data.author ?? "darknight").trim(),
+		author: String(data.author ?? "").trim(),
 		sourceLink: "",
 		licenseName: String(data.licenseName ?? "CC BY-NC-SA 4.0").trim(),
 		licenseUrl: String(data.licenseUrl ?? "https://creativecommons.org/licenses/by-nc-sa/4.0/").trim(),

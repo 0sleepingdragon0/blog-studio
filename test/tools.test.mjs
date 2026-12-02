@@ -3,13 +3,15 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 
+import { configured } from "./support.mjs";
 import * as codec from "../src/tools/codec.mjs";
 import { validateEntry } from "../src/tools/service.mjs";
 import { BLOG_ROOT } from "../src/config.mjs";
 
-const realText = fs.readFileSync(path.join(BLOG_ROOT, "src", "pages", "tools.astro"), "utf8");
+const skip = configured ? false : "未配置博客仓库（先打开设置页）";
+const realText = configured ? fs.readFileSync(path.join(BLOG_ROOT, "src", "pages", "tools.astro"), "utf8") : "";
 
-test("parseFile：真实 tools.astro 两个数组与分区标题", () => {
+test("parseFile：真实 tools.astro 两个数组与分区标题", { skip }, () => {
 	const parsed = codec.parseFile(realText);
 	assert.equal(codec.listEntries(parsed, "myTools").length, 2);
 	assert.equal(codec.listEntries(parsed, "thirdPartyTools").length, 1);
@@ -21,7 +23,7 @@ test("parseFile：真实 tools.astro 两个数组与分区标题", () => {
 	assert.equal(codec.sectionTitle(parsed, "thirdPartyTools"), "非本人项目");
 });
 
-test("序列化幂等：用解析出的条目原样重写，文件中数组区域逐字节不变", () => {
+test("序列化幂等：用解析出的条目原样重写，文件中数组区域逐字节不变", { skip }, () => {
 	const parsed = codec.parseFile(realText);
 	for (const name of codec.ARRAY_NAMES) {
 		const pairsList = parsed.blocks[name].entries.map((e) => e.pairs);
@@ -35,7 +37,7 @@ test("序列化幂等：用解析出的条目原样重写，文件中数组区�
 	}
 });
 
-test("edit：改一条的字段，门禁通过且只动目标数组；未知键保留", () => {
+test("edit：改一条的字段，门禁通过且只动目标数组；未知键保留", { skip }, () => {
 	const parsed = codec.parseFile(realText);
 	const pairsList = parsed.blocks.myTools.entries.map((e) => e.pairs);
 	const entry = { ...codec.listEntries(parsed, "myTools")[0], name: "连点器（改名）" };
@@ -48,7 +50,7 @@ test("edit：改一条的字段，门禁通过且只动目标数组；未知键�
 	assert.equal(codec.listEntries(reread, "myTools")[1].name, "奶家人的奇妙冒险");
 });
 
-test("add / remove：目标数组增删后门禁通过，另一个数组不动", () => {
+test("add / remove：目标数组增删后门禁通过，另一个数组不动", { skip }, () => {
 	const parsed = codec.parseFile(realText);
 	const pairsList = parsed.blocks.thirdPartyTools.entries.map((e) => e.pairs);
 	const fresh = validateEntry({

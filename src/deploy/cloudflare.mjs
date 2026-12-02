@@ -5,7 +5,7 @@
 // Account ID 每次从 whoami 现拿——和 sha 一样，不缓存环境事实。
 import fs from "node:fs";
 
-import { CF_TOKEN_FILE, PAGES_PROJECT } from "../config.mjs";
+import { CF_TOKEN_FILE, PAGES_PROJECT, SITE_ORIGIN } from "../config.mjs";
 import { apiError } from "../http/respond.mjs";
 import { binEntry, runOnce } from "../shared/proc.mjs";
 import { streamLine } from "./runner.mjs";
@@ -20,8 +20,13 @@ async function whoamiAccountId() {
 	return m[1];
 }
 
+function requireProject() {
+	if (!PAGES_PROJECT) throw apiError(400, "还没配置 Cloudflare Pages 项目名：先到设置页填上");
+}
+
 /** 部署历史列表（只读）。wrangler --json 的键是大写开头（Id / Source / Deployment / Status），照实映射。 */
 export async function listDeployments() {
+	requireProject();
 	const r = await runOnce(process.execPath, [
 		binEntry("wrangler"), "pages", "deployment", "list", "--project-name", PAGES_PROJECT, "--json",
 	]);
@@ -82,6 +87,7 @@ function humanize(status, errors) {
 
 /** 回滚到指定 deployment。emit 事件形状与 pipeline 一致（step/stream/text/code），前端 logLine 直接能吃。 */
 export async function rollback(payload, emit) {
+	requireProject();
 	const id = String(payload?.id || "").trim();
 	if (!/^[0-9a-f][0-9a-f-]{9,}$/i.test(id)) throw apiError(400, "缺 id（要回滚到的 deployment ID，从历史版本卡拿）");
 	const token = readToken();
@@ -103,6 +109,6 @@ export async function rollback(payload, emit) {
 		throw apiError(res.status, humanize(res.status, j.errors));
 	}
 	const url = j.result?.url || null;
-	streamLine(emit, "回滚", "done", `生产已切到 ${url || id}（域名 darknight.website 立即生效，CDN 缓存可能有几秒）`, 0);
+	streamLine(emit, "回滚", "done", `生产已切到 ${url || id}${SITE_ORIGIN ? `（域名 ${SITE_ORIGIN} 立即生效，CDN 缓存可能有几秒）` : "（CDN 缓存可能有几秒）"}`, 0);
 	return { ok: true, id, url, modifiedOn: j.result?.modified_on || null };
 }

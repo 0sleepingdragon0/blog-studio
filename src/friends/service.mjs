@@ -3,20 +3,24 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { BLOG_ROOT } from "../config.mjs";
+import { BLOG_ROOT, SITE_ORIGIN } from "../config.mjs";
 import { apiError, sha256 } from "../http/respond.mjs";
 import { binEntry, runOnce } from "../shared/proc.mjs";
 import { ConflictWrite, ValidationError } from "../posts/errors.mjs";
 import * as codec from "./config-codec.mjs";
 
-const CONFIG_FILE = path.join(BLOG_ROOT, "src", "config", "friendsConfig.ts");
-const LATENCY_SNAPSHOT = path.join(BLOG_ROOT, "src", "data", "friends-latency-snapshot.json");
+function configFile() {
+	return path.join(BLOG_ROOT, "src", "config", "friendsConfig.ts");
+}
+function latencySnapshot() {
+	return path.join(BLOG_ROOT, "src", "data", "friends-latency-snapshot.json");
+}
 const ARRAY_NAMES = ["friendsProjects", "friendsConfig"];
 
 const REQUIRED = ["title", "imgurl", "desc", "siteurl"];
 
 function readConfig() {
-	const text = fs.readFileSync(CONFIG_FILE, "utf8");
+	const text = fs.readFileSync(configFile(), "utf8");
 	return { text, parsed: codec.parseConfig(text), hash: sha256(Buffer.from(text, "utf8")) };
 }
 
@@ -25,7 +29,7 @@ export function listFriends() {
 	const parsed = codec.parseConfig(text);
 	let latency = null;
 	try {
-		latency = JSON.parse(fs.readFileSync(LATENCY_SNAPSHOT, "utf8"));
+		latency = JSON.parse(fs.readFileSync(latencySnapshot(), "utf8"));
 	} catch {}
 	return {
 		contentHash: hash,
@@ -80,12 +84,12 @@ export function saveFriends(payload) {
 	const gate = codec.verifyConfig(text, after, expect);
 	if (!gate.ok) throw apiError(422, `friendsConfig.ts 的 round-trip 检查不通过：${gate.reason}`, gate.detail);
 
-	fs.writeFileSync(CONFIG_FILE, after, "utf8");
+	fs.writeFileSync(configFile(), after, "utf8");
 	return {
 		ok: true,
 		array: arrayName,
 		count: items.length,
-		contentHash: sha256(fs.readFileSync(CONFIG_FILE)),
+		contentHash: sha256(fs.readFileSync(configFile())),
 	};
 }
 
@@ -115,7 +119,7 @@ export async function friendColors(emit) {
 	return { code: r.code, stdout: r.stdout, stderr: r.stderr };
 }
 
-/** 回链检查（新增友链时给个提示，非阻断）：对方页面上有没有链接到 darknight.website。 */
+/** 回链检查（新增友链时给个提示，非阻断）：对方页面上有没有链接到本站域名。 */
 export async function checkLinkback(payload) {
 	const siteurl = String(payload?.siteurl || "").trim();
 	if (!/^https?:\/\//.test(siteurl)) throw new ValidationError("siteurl 要以 http(s):// 开头");
@@ -126,6 +130,13 @@ export async function checkLinkback(payload) {
 	} catch (err) {
 		return { ok: false, linked: null, note: `页面取不到（${String(err?.message || err).slice(0, 120)}）——人工看一眼吧` };
 	}
-	const linked = body.includes("darknight.website");
-	return { ok: res.ok, status: res.status, linked, note: linked ? "对方页面上找到了指向 darknight.website 的链接" : "页面上没找到指向 darknight.website 的链接——可能还没挂，或藏在 JS 里渲染" };
+	const marker = SITE_ORIGIN.replace(/^https?:\/\//, "");
+	if (!marker) return { ok: res.ok, status: res.status, linked: null, note: "还没配置站点域名，跳过回链检查（不阻断）" };
+	const linked = body.includes(marker);
+	return {
+		ok: res.ok,
+		status: res.status,
+		linked,
+		note: linked ? `对方页面上找到了指向 ${marker} 的链接` : `页面上没找到指向 ${marker} 的链接——可能还没挂，或藏在 JS 里渲染`,
+	};
 }

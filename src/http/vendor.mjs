@@ -7,7 +7,6 @@ import path from "node:path";
 import { BLOG_ROOT } from "../config.mjs";
 import { inside } from "../shared/paths.mjs";
 
-const KATEX_DIST = path.join(BLOG_ROOT, "node_modules", "katex", "dist");
 const PREFIX = "/vendor/katex/";
 const MIME = {
 	".js": "text/javascript; charset=utf-8",
@@ -23,7 +22,8 @@ export function vendorMime(rel) {
 
 export function resolveVendorPath(pathname) {
 	const clean = String(pathname || "").split("?")[0].split("#")[0];
-	if (!clean.startsWith(PREFIX)) return null;
+	if (!clean.startsWith(PREFIX) || !BLOG_ROOT) return null;
+	const KATEX_DIST = path.join(BLOG_ROOT, "node_modules", "katex", "dist");
 	let decoded;
 	try {
 		decoded = decodeURIComponent(clean.slice(PREFIX.length));

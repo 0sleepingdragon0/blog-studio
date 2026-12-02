@@ -3,13 +3,15 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 
+import { configured } from "./support.mjs";
 import * as codec from "../src/changelog/codec.mjs";
 import { validateEntry } from "../src/changelog/service.mjs";
 import { BLOG_ROOT } from "../src/config.mjs";
 
-const realText = fs.readFileSync(path.join(BLOG_ROOT, "src", "data", "blog-changelog.ts"), "utf8");
+const skip = configured ? false : "未配置博客仓库（先打开设置页）";
+const realText = configured ? fs.readFileSync(path.join(BLOG_ROOT, "src", "data", "blog-changelog.ts"), "utf8") : "";
 
-test("parseFile：真实 blog-changelog.ts 条目与字段", () => {
+test("parseFile：真实 blog-changelog.ts 条目与字段", { skip }, () => {
 	const parsed = codec.parseFile(realText);
 	const entries = codec.listEntries(parsed);
 	assert.equal(entries.length, 8);
@@ -19,14 +21,14 @@ test("parseFile：真实 blog-changelog.ts 条目与字段", () => {
 	assert.ok(Array.isArray(entries[0].tags));
 });
 
-test("序列化幂等：用解析出的条目原样重写，数组区域逐字节不变", () => {
+test("序列化幂等：用解析出的条目原样重写，数组区域逐字节不变", { skip }, () => {
 	const parsed = codec.parseFile(realText);
 	const pairsList = parsed.entries.map((e) => e.pairs);
 	const after = codec.applyEntries(parsed, pairsList);
 	assert.equal(after.slice(parsed.block.start, parsed.block.end), realText.slice(parsed.block.start, parsed.block.end));
 });
 
-test("edit：改一条的标题，门禁通过、其余条目逐字节不变", () => {
+test("edit：改一条的标题，门禁通过、其余条目逐字节不变", { skip }, () => {
 	const parsed = codec.parseFile(realText);
 	const pairsList = parsed.entries.map((e) => e.pairs);
 	const entry = { ...codec.listEntries(parsed)[0], title: "改过的标题" };
@@ -40,7 +42,7 @@ test("edit：改一条的标题，门禁通过、其余条目逐字节不变", (
 	assert.equal(codec.listEntries(codec.parseFile(after))[0].title, "改过的标题");
 });
 
-test("add 置顶 / remove：门禁通过，条数正确", () => {
+test("add 置顶 / remove：门禁通过，条数正确", { skip }, () => {
 	const parsed = codec.parseFile(realText);
 	const pairsList = parsed.entries.map((e) => e.pairs);
 	const fresh = validateEntry({

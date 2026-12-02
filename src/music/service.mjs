@@ -9,8 +9,12 @@ import { apiError, sha256 } from "../http/respond.mjs";
 import { ConflictWrite, ValidationError } from "../posts/errors.mjs";
 import * as codec from "./config-codec.mjs";
 
-const CONFIG_FILE = path.join(BLOG_ROOT, "src", "config", "musicConfig.ts");
-const MUSIC_DIR = path.join(PUBLIC_DIR, "assets", "music");
+function configFile() {
+	return path.join(BLOG_ROOT, "src", "config", "musicConfig.ts");
+}
+function musicDir() {
+	return path.join(PUBLIC_DIR, "assets", "music");
+}
 const AUDIO_EXT = new Set(["mp3", "m4a", "ogg", "flac", "wav"]);
 const NAME_RE = /^[a-z0-9][a-z0-9-]*$/;
 const MAX_AUDIO = 25 * 1024 * 1024; // Cloudflare Pages 单文件硬限 25MiB，别让用户传了部署不出去的东西
@@ -25,18 +29,18 @@ const MAGIC = [
 ];
 
 function readConfig() {
-	const buf = fs.readFileSync(CONFIG_FILE);
+	const buf = fs.readFileSync(configFile());
 	return { text: buf.toString("utf8"), hash: sha256(buf), parsed: codec.parseMusicConfig(buf.toString("utf8")) };
 }
 
 export function getMusic() {
 	const { text, hash, parsed } = readConfig();
 	let audioFiles = [];
-	if (fs.existsSync(MUSIC_DIR)) {
+	if (fs.existsSync(musicDir())) {
 		audioFiles = fs
-			.readdirSync(MUSIC_DIR)
+			.readdirSync(musicDir())
 			.filter((f) => AUDIO_EXT.has(f.split(".").pop()?.toLowerCase() || ""))
-			.map((f) => ({ file: `/assets/music/${f}`, bytes: fs.statSync(path.join(MUSIC_DIR, f)).size }))
+			.map((f) => ({ file: `/assets/music/${f}`, bytes: fs.statSync(path.join(musicDir(), f)).size }))
 			.sort((a, b) => a.file.localeCompare(b.file));
 	}
 	return {
@@ -104,8 +108,8 @@ export function saveMusic(payload) {
 	const gate = codec.verifyMusicConfig(text, after, expect);
 	if (!gate.ok) throw apiError(422, `musicConfig.ts 的 round-trip 检查不通过：${gate.reason}`, gate.detail);
 
-	fs.writeFileSync(CONFIG_FILE, after, "utf8");
-	return { ok: true, contentHash: sha256(fs.readFileSync(CONFIG_FILE)) };
+	fs.writeFileSync(configFile(), after, "utf8");
+	return { ok: true, contentHash: sha256(fs.readFileSync(configFile())) };
 }
 
 /** 音频上传：原始字节 + ?name=<base>&ext=<mp3|m4a|...>。落 public/assets/music/<name>.<ext>。 */
@@ -120,9 +124,9 @@ export function uploadAudio(bytes, name, ext) {
 	const magic = MAGIC.find((m) => m.ext === e);
 	if (magic && !magic.test(bytes)) throw apiError(400, `内容不像 ${e}（魔数对不上）——是不是改了扩展名就传？`);
 
-	const dest = path.join(MUSIC_DIR, `${clean}.${e}`);
+	const dest = path.join(musicDir(), `${clean}.${e}`);
 	if (fs.existsSync(dest)) throw apiError(409, `public/assets/music/${clean}.${e} 已经存在，换个名字`);
-	fs.mkdirSync(MUSIC_DIR, { recursive: true });
+	fs.mkdirSync(musicDir(), { recursive: true });
 	const tmp = `${dest}.tmp`;
 	fs.writeFileSync(tmp, bytes);
 	fs.renameSync(tmp, dest);

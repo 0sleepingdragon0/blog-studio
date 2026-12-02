@@ -14,7 +14,9 @@ export const BUILD_STEPS = [
 	{ label: "pagefind 索引", pkg: "pagefind", tail: ["--site", "dist"] },
 ];
 
-export const UPLOAD_STEP = { label: "wrangler pages deploy", pkg: "wrangler", tail: ["pages", "deploy", "dist", "--project-name", PAGES_PROJECT] };
+export function uploadStep() {
+	return { label: "wrangler pages deploy", pkg: "wrangler", tail: ["pages", "deploy", "dist", "--project-name", PAGES_PROJECT] };
+}
 
 // IndexNow 与 astro dev 不走构建链，但共用同一套步骤形状，所以也登记在这里。
 export const INDEXNOW_STEP = { label: "indexnow", script: "scripts/indexnow.mjs" };

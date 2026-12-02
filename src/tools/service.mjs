@@ -9,7 +9,9 @@ import { ConflictWrite, ValidationError } from "../posts/errors.mjs";
 import * as codec from "./codec.mjs";
 
 const REL = "src/pages/tools.astro";
-const FILE = path.join(BLOG_ROOT, "src", "pages", "tools.astro");
+function file() {
+	return path.join(BLOG_ROOT, REL);
+}
 const HEX_RE = /^#[0-9a-fA-F]{6}$/;
 
 export function validateEntry(entry) {
@@ -38,7 +40,7 @@ export function validateEntry(entry) {
 }
 
 export function list() {
-	const buf = fs.readFileSync(FILE);
+	const buf = fs.readFileSync(file());
 	const parsed = codec.parseFile(buf.toString("utf8"));
 	return {
 		file: REL,
@@ -55,7 +57,7 @@ export function list() {
 export function mutate(payload) {
 	const { op, array } = payload;
 	if (!codec.ARRAY_NAMES.includes(array)) throw apiError(400, `array 只能是 ${codec.ARRAY_NAMES.join(" / ")}`);
-	const buf = fs.readFileSync(FILE);
+	const buf = fs.readFileSync(file());
 	const currentHash = sha256(buf);
 	if (!payload.force && payload.contentHash && payload.contentHash !== currentHash) {
 		throw new ConflictWrite(payload.contentHash, currentHash, { file: REL });
@@ -81,6 +83,6 @@ export function mutate(payload) {
 	const after = codec.applyEntries(parsed, array, expected);
 	const gate = codec.verify(text, after, array, expected);
 	if (!gate.ok) throw apiError(422, `${REL} 的 round-trip 检查不通过：${gate.reason}`, gate.detail);
-	fs.writeFileSync(FILE, after, "utf8");
-	return { ok: true, file: REL, op, array, count: expected.length, contentHash: sha256(fs.readFileSync(FILE)) };
+	fs.writeFileSync(file(), after, "utf8");
+	return { ok: true, file: REL, op, array, count: expected.length, contentHash: sha256(fs.readFileSync(file())) };
 }

@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="zh-CN">
+	<head>
+	<meta charset="utf-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1" />
+	<title>blog-studio</title>
+	<style>
+		:root {
+			color-scheme: dark;
+			--bg: #12161d;
+			--panel: #1c2431;
+			--line: #2c3a4f;
+			--ink: #e6ecf5;
+			--muted: #8b9bb4;
+			--faint: #61728c;
+			--accent: #4ea1ff;
+			--ok: #3ecf8e;
+			--warn: #e8b33c;
+			--danger: #ff6b6b;
+			--mono: ui-monospace, "Cascadia Code", Consolas, "Noto Sans Mono", monospace;
+		}
+		* { box-sizing: border-box; }
+		body {
+			margin: 0;
+			min-height: 100vh;
+			background: radial-gradient(1200px 600px at 20% -10%, #1a2740 0%, var(--bg) 55%);
+			color: var(--ink);
+			font: 400 15px/1.6 "Segoe UI", system-ui, "Noto Sans SC", "Microsoft YaHei", sans-serif;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			padding: 32px 16px;
+		}
+		.wrap { width: 100%; max-width: 680px; }
+		h1 { margin: 0 0 4px; font-size: 26px; letter-spacing: .5px; }
+		.lead { margin: 0 0 22px; color: var(--muted); }
+		.card {
+			background: var(--panel);
+			border: 1px solid var(--line);
+			border-radius: 12px;
+			padding: 22px 22px 18px;
+		}
+		label { display: block; margin: 16px 0 6px; font-size: 14px; color: var(--muted); }
+		label:first-of-type { margin-top: 0; }
+		label b { color: var(--ink); font-weight: 600; }
+		.req { color: var(--warn); }
+		.row { display: flex; gap: 8px; }
+		input {
+			width: 100%;
+			background: #141a23;
+			border: 1px solid var(--line);
+			border-radius: 8px;
+			color: var(--ink);
+			padding: 9px 11px;
+			font: 13.5px var(--mono);
+			outline: none;
+		}
+		input:focus { border-color: var(--accent); }
+		button {
+			background: var(--accent);
+			color: #08111f;
+			border: 0;
+			border-radius: 8px;
+			padding: 9px 16px;
+			font-weight: 600;
+			cursor: pointer;
+			white-space: nowrap;
+		}
+		button.ghost { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+		button:disabled { opacity: .55; cursor: default; }
+		.hint { color: var(--faint); font-size: 12.5px; margin-top: 5px; }
+		.status { margin-top: 16px; padding: 10px 12px; border-radius: 8px; font-size: 13.5px; display: none; }
+		.status.show { display: block; }
+		.status.info { background: #14243a; border: 1px solid #274569; color: #cfe3ff; }
+		.status.ok { background: #10281f; border: 1px solid #1f5c42; color: #bdf0d8; }
+		.status.err { background: #2b1618; border: 1px solid #6b2a30; color: #ffc9cc; }
+		.actions { display: flex; gap: 10px; align-items: center; margin-top: 20px; }
+		.actions .spacer { flex: 1; }
+		a.enter { color: var(--ok); text-decoration: none; font-weight: 600; display: none; }
+		a.enter.show { display: inline-block; }
+		.file { margin-top: 16px; color: var(--faint); font-size: 12px; font-family: var(--mono); word-break: break-all; }
+	</style>
+</head>
+	<body>
+		<div class="wrap">
+			<h1>blog-studio</h1>
+			<p class="lead">先告诉工具你的博客仓库在哪。设置只存在本机（<code>blog-studio.local.json</code>，已 gitignore），不会进版本库。</p>
+
+			<div class="card">
+				<label><b>博客仓库根目录</b> <span class="req">*必填</span></label>
+				<div class="row">
+					<input id="blogRoot" spellcheck="false" placeholder="D:\path\to\your-blog" />
+					<button id="btn-pick" class="ghost" type="button">浏览…</button>
+				</div>
+				<div class="hint">必须是含 <code>src/content/posts/</code> 的 Astro 博客仓库根目录。</div>
+
+				<label><b>Cloudflare Pages 项目名</b>（可选）</label>
+				<input id="pagesProject" spellcheck="false" placeholder="your-pages-project" />
+				<div class="hint">部署、Pages 历史列表、回滚要用；只写内容可以先空着。</div>
+
+				<label><b>站点域名</b>（可选）</label>
+				<input id="siteOrigin" spellcheck="false" placeholder="https://example.com" />
+				<div class="hint">部署后的线上校验和收录体检打这个地址；只填协议 + 域名。</div>
+
+				<label><b>Pages 别名</b>（可选）</label>
+				<input id="pagesOrigin" spellcheck="false" placeholder="https://your-project.pages.dev" />
+				<div class="hint">Cloudflare 给项目分配的 pages.dev 地址；收录体检会绕过域名直接对构建产物本身。</div>
+
+				<div id="status" class="status"></div>
+
+				<div class="actions">
+					<button id="btn-save" type="button">保存设置</button>
+					<span class="spacer"></span>
+					<a id="btn-enter" class="enter" href="/">进入工作台 →</a>
+				</div>
+
+				<div id="settings-file" class="file"></div>
+			</div>
+		</div>
+
+		<script>
+			const $ = (id) => document.getElementById(id);
+			const fields = ["blogRoot", "pagesProject", "siteOrigin", "pagesOrigin"];
+			const statusEl = $("status");
+
+			function showStatus(kind, text) {
+				statusEl.className = `status show ${kind}`;
+				statusEl.textContent = text;
+			}
+
+			function fill(state) {
+				for (const key of fields) $(key).value = state[key] || "";
+				$("settings-file").textContent = state.settingsFile ? `设置文件：${state.settingsFile}` : "";
+				$("btn-enter").classList.toggle("show", Boolean(state.ready));
+				if (state.envOverride) {
+					showStatus("info", "当前以环境变量 BLOG_ROOT 为准；这里保存的目录只在下次不带该环境变量启动时生效。");
+				} else if (state.error) {
+					showStatus("err", state.error);
+				} else if (state.ready) {
+					showStatus("ok", "已配置，可以直接进入工作台。改完这里保存后会立即生效。");
+				} else {
+					showStatus("info", "还没有配置博客仓库位置。选好目录保存后即可使用。");
+				}
+			}
+
+			async function load() {
+				try {
+					const r = await fetch("/api/setup", { cache: "no-store" });
+					const j = await r.json();
+					if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+					fill(j);
+				} catch (err) {
+					showStatus("err", `读取设置失败：${err.message}`);
+				}
+			}
+
+			$("btn-pick").addEventListener("click", async () => {
+				const btn = $("btn-pick");
+				btn.disabled = true;
+				btn.textContent = "等待选择…";
+				try {
+					const r = await fetch("/api/setup/pick-folder", { method: "POST" });
+					const j = await r.json().catch(() => ({}));
+					if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+					if (j.path) {
+						$("blogRoot").value = j.path;
+						showStatus("info", "已选中目录，点「保存设置」生效。");
+					}
+				} catch (err) {
+					showStatus("err", `选目录失败：${err.message}`);
+				} finally {
+					btn.disabled = false;
+					btn.textContent = "浏览…";
+				}
+			});
+
+			$("btn-save").addEventListener("click", async () => {
+				const btn = $("btn-save");
+				btn.disabled = true;
+				showStatus("info", "保存中…");
+				try {
+					const body = {};
+					for (const key of fields) body[key] = $(key).value.trim();
+					const r = await fetch("/api/setup", {
+						method: "POST",
+						headers: { "content-type": "application/json" },
+						body: JSON.stringify(body),
+					});
+					const j = await r.json().catch(() => ({}));
+					if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+					fill(j);
+					if (j.ready) showStatus("ok", "保存成功，已立即生效。");
+					else showStatus("info", "已保存，但博客目录还没通过校验——按上面的提示改一下。");
+				} catch (err) {
+					showStatus("err", err.message);
+				} finally {
+					btn.disabled = false;
+				}
+			});
+
+			$("blogRoot").addEventListener("keydown", (e) => {
+				if (e.key === "Enter") $("btn-save").click();
+			});
+
+			load();
+		</script>
+	</body>
+</html>

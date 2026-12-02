@@ -1,5 +1,6 @@
 # 工具自己的运行时数据与本地凭据，不进版本库
 history/
 .cf-token
+blog-studio.local.json
 .zcode/
 .qoder-credits/

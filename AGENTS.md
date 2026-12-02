@@ -13,6 +13,7 @@
 - 前端是每次请求从磁盘重读（响应带 `no-store`），**改 `web/` 下任何文件刷新浏览器就生效，不用重启**；改 `src/` 下任何文件必须重启进程。
 - 界面上的"演练（不动线上）"走 `dryRun`，只发一条 `verdict`，不构建不上传——验证门禁逻辑用它，别拿真部署试。
 - 部署往 `dist/.blog-studio-build.json` 写标记，删掉它快路径就必须被拒（§5.4）；这个文件在 `blog/` 的 gitignore 里，不会脏树。
+- 博客路径与站点常量**不在代码里给默认值**：本机值在 `blog-studio.local.json`（已 gitignore），首次启动走 `/setup`；`src/config.mjs` 只保留空的 live binding + `applySettings()`。别把 `D:\服务器测试\blog` 或 `darknight` 加回去。
 
 本文件夹是独立 git 仓库（2026-11-03 `git init`），`README.md` / `SPEC.md` §3 里"不是 git 仓库"的旧说法已经改掉。改东西前以 `git status` 现拿的状态为准。
 

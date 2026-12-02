@@ -8,16 +8,18 @@ import { createRequire } from "node:module";
 import { BLOG_ROOT, PUBLIC_DIR } from "../config.mjs";
 import { apiError } from "../http/respond.mjs";
 
-const TARGETS = {
-	posts: { dir: path.join(PUBLIC_DIR, "assets", "images", "posts"), url: "/assets/images/posts", width: 1920, quality: 82 },
-	wallpaper: { dir: path.join(PUBLIC_DIR, "assets", "images", "wallpaper"), url: "/assets/images/wallpaper", width: 2560, quality: 85 },
-	avatar: { dir: path.join(PUBLIC_DIR, "assets"), url: "/assets", width: 512, quality: 85 },
-};
+function targets() {
+	return {
+		posts: { dir: path.join(PUBLIC_DIR, "assets", "images", "posts"), url: "/assets/images/posts", width: 1920, quality: 82 },
+		wallpaper: { dir: path.join(PUBLIC_DIR, "assets", "images", "wallpaper"), url: "/assets/images/wallpaper", width: 2560, quality: 85 },
+		avatar: { dir: path.join(PUBLIC_DIR, "assets"), url: "/assets", width: 512, quality: 85 },
+	};
+}
 const NAME_RE = /^[a-z0-9][a-z0-9-]*$/;
 const MAX_INPUT = 20 * 1024 * 1024;
 
 export function targetOf(target) {
-	const spec = TARGETS[target ?? "posts"];
+	const spec = targets()[target ?? "posts"];
 	if (!spec) throw apiError(400, `不认识的 target：${target}（可选 posts / wallpaper / avatar）`);
 	return spec;
 }

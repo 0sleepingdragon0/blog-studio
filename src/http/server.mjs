@@ -7,12 +7,13 @@ import { HOST, PORT } from "../config.mjs";
 import { mapError, sendJson, sseSend } from "./respond.mjs";
 
 /** staticHandler 是 Task 11 才传进来的可选钩子：命中返回 true（响应已写完），否则继续走 404。
- *  现在（Task 10）没人传，行为与重构前完全一致。 */
-export function createApp({ GET, POST, serveIndex, staticHandler = null }) {
+ *  guard 是"未配置时只放设置页"的闸门：命中（返回 true）表示已经处理完，不再进路由表。 */
+export function createApp({ GET, POST, serveIndex, staticHandler = null, guard = null }) {
 	return http.createServer(async (req, res) => {
 		const url = new URL(req.url || "/", `http://${HOST}:${PORT}`);
 		const route = url.pathname;
 		try {
+			if (guard && (await guard(req, res, route))) return;
 			if (req.method === "GET" && (route === "/" || route === "/index.html")) {
 				await serveIndex(res);
 				return;

@@ -6,6 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { DIST_DIR, PUBLIC_DIR, BUILD_MARK, HISTORY_FILE, SITE_ORIGIN, PAGES_ORIGIN } from "../config.mjs";
+import { apiError } from "../http/respond.mjs";
 import { fetchText } from "../shared/net.mjs";
 import { groupSummary, compareRobots, evaluateUas } from "./robots.mjs";
 import { extractLocs, originOf, rewriteOrigin, reconcile } from "./sitemap.mjs";
@@ -201,9 +202,12 @@ function verdictLines(baseline, targets, indexnow) {
 }
 
 export async function searchCheck() {
+	if (!SITE_ORIGIN || !PAGES_ORIGIN) {
+		throw apiError(400, "还没配置站点地址：先到设置页填上「站点域名」和「Pages 别名」再做收录体检");
+	}
 	const baseline = readBaseline();
 	const key = findIndexnowKey();
-	const targets = await Promise.all([probeTarget("域名 darknight.website", SITE_ORIGIN, baseline), probeTarget("Pages 别名 darknight-alp.pages.dev", PAGES_ORIGIN, baseline)]);
+	const targets = await Promise.all([probeTarget(`域名 ${SITE_ORIGIN}`, SITE_ORIGIN, baseline), probeTarget(`Pages 别名 ${PAGES_ORIGIN}`, PAGES_ORIGIN, baseline)]);
 	let history = [];
 	try {
 		const parsed = JSON.parse(fs.readFileSync(HISTORY_FILE, "utf8"));

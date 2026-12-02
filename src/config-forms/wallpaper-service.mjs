@@ -8,10 +8,12 @@ import { ConflictWrite } from "../posts/errors.mjs";
 import * as codec from "./wallpaper-codec.mjs";
 
 const FILE = "src/config/backgroundWallpaper.ts";
-const ABS = path.join(BLOG_ROOT, FILE);
+function abs() {
+	return path.join(BLOG_ROOT, FILE);
+}
 
 export function getWallpaperConfig() {
-	const buf = fs.readFileSync(ABS);
+	const buf = fs.readFileSync(abs());
 	const parsed = codec.parse(buf.toString("utf8"));
 	return {
 		file: FILE,
@@ -25,7 +27,7 @@ export function saveWallpaperConfig(payload) {
 	const values = payload.values && typeof payload.values === "object" ? payload.values : {};
 	const touched = Object.keys(values.scalars ?? {}).length + (values.desktop !== undefined) + (values.mobile !== undefined);
 	if (!touched) throw apiError(400, "没有要改的项");
-	const buf = fs.readFileSync(ABS);
+	const buf = fs.readFileSync(abs());
 	const currentHash = sha256(buf);
 	if (!payload.force && payload.contentHash && payload.contentHash !== currentHash) {
 		throw new ConflictWrite(payload.contentHash, currentHash, { file: FILE });
@@ -34,6 +36,6 @@ export function saveWallpaperConfig(payload) {
 	const after = codec.apply(codec.parse(before), values);
 	const gate = codec.verify(before, after, values);
 	if (!gate.ok) throw apiError(422, `${FILE} 的 round-trip 检查不通过：${gate.reason}`, gate.detail);
-	fs.writeFileSync(ABS, after, "utf8");
-	return { ok: true, file: FILE, changed: Object.keys(values.scalars ?? {}), contentHash: sha256(fs.readFileSync(ABS)) };
+	fs.writeFileSync(abs(), after, "utf8");
+	return { ok: true, file: FILE, changed: Object.keys(values.scalars ?? {}), contentHash: sha256(fs.readFileSync(abs())) };
 }

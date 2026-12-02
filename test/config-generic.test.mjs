@@ -3,11 +3,14 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 
+import { configured } from "./support.mjs";
 import { getConfigFile, listConfigFiles, parseConfigText, resolveConfigPath, saveConfigFile } from "../src/config-forms/generic.mjs";
 import { applyValues, verifyValues } from "../src/config-forms/codec-util.mjs";
 import { BLOG_ROOT } from "../src/config.mjs";
 
-test("listConfigFiles：只列 src/config 下的 .ts，含 siteConfig 与 index", () => {
+const skip = configured ? false : "未配置博客仓库（先打开设置页）";
+
+test("listConfigFiles：只列 src/config 下的 .ts，含 siteConfig 与 index", { skip }, () => {
 	const files = listConfigFiles();
 	assert.ok(files.length >= 20);
 	for (const f of files) assert.match(f, /^src\/config\/[A-Za-z0-9_.-]+\.ts$/);
@@ -15,7 +18,7 @@ test("listConfigFiles：只列 src/config 下的 .ts，含 siteConfig 与 index"
 	assert.ok(files.includes("src/config/index.ts"));
 });
 
-test("getConfigFile：siteConfig 顶层标量可编辑，数组只读", () => {
+test("getConfigFile：siteConfig 顶层标量可编辑，数组只读", { skip }, () => {
 	const j = getConfigFile("src/config/siteConfig.ts");
 	assert.equal(j.file, "src/config/siteConfig.ts");
 	assert.match(j.contentHash, /^[0-9a-f]{64}$/);
@@ -25,7 +28,7 @@ test("getConfigFile：siteConfig 顶层标量可编辑，数组只读", () => {
 	assert.ok(j.readonly.includes("pages"));
 });
 
-test("只读兜底：index.ts 与 navBarConfig.ts 不给可编辑键并说明原因", () => {
+test("只读兜底：index.ts 与 navBarConfig.ts 不给可编辑键并说明原因", { skip }, () => {
 	const idx = getConfigFile("src/config/index.ts");
 	assert.equal(idx.editable.length, 0);
 	assert.ok(idx.reason.includes("export const"));
@@ -33,7 +36,7 @@ test("只读兜底：index.ts 与 navBarConfig.ts 不给可编辑键并说明原
 	assert.equal(nav.editable.length, 0, "函数/复杂形状不许给编辑键");
 });
 
-test("resolveConfigPath：拒绝越界 / 子目录 / 不存在的文件", () => {
+test("resolveConfigPath：拒绝越界 / 子目录 / 不存在的文件", { skip }, () => {
 	assert.throws(() => resolveConfigPath("src/config/../package.json"), /只支持/);
 	assert.throws(() => resolveConfigPath("src/config/sub/x.ts"), /只支持/);
 	assert.throws(() => resolveConfigPath("package.json"), /只支持/);
@@ -42,7 +45,7 @@ test("resolveConfigPath：拒绝越界 / 子目录 / 不存在的文件", () => 
 	assert.ok(real.startsWith(fs.realpathSync(BLOG_ROOT)));
 });
 
-test("saveConfigFile：写前拦截（空 values / 过期 hash / 未知键 / 类型变化），不落盘", () => {
+test("saveConfigFile：写前拦截（空 values / 过期 hash / 未知键 / 类型变化），不落盘", { skip }, () => {
 	const file = "src/config/siteConfig.ts";
 	const before = fs.readFileSync(path.join(BLOG_ROOT, file), "utf8");
 	assert.throws(() => saveConfigFile({ file, values: {} }), /没有要改的键/);
@@ -55,7 +58,7 @@ test("saveConfigFile：写前拦截（空 values / 过期 hash / 未知键 / 类
 	assert.equal(fs.readFileSync(path.join(BLOG_ROOT, file), "utf8"), before, "被拒的写不许碰文件");
 });
 
-test("改一个键再改回：文本逐字节还原（精确回滚的前提）", () => {
+test("改一个键再改回：文本逐字节还原（精确回滚的前提）", { skip }, () => {
 	const samples = ["src/config/siteConfig.ts", "src/config/pioConfig.ts", "src/config/fontConfig.ts", "src/config/sidebarConfig.ts", "src/config/friendsConfig.ts"];
 	const flip = (v) => (typeof v === "string" ? `${v}-x` : typeof v === "boolean" ? !v : v + 1);
 	for (const file of samples) {

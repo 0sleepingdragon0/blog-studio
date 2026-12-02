@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import "./support.mjs";
 import { POSTS_DIR } from "../src/config.mjs";
 import { parse } from "../src/content/frontmatter.mjs";
 import { applyFields } from "../src/content/codec.mjs";

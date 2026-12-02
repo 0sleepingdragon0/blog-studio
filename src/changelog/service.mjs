@@ -9,7 +9,9 @@ import { ConflictWrite, ValidationError } from "../posts/errors.mjs";
 import * as codec from "./codec.mjs";
 
 const REL = "src/data/blog-changelog.ts";
-const FILE = path.join(BLOG_ROOT, "src", "data", "blog-changelog.ts");
+function file() {
+	return path.join(BLOG_ROOT, REL);
+}
 const TONES = ["major", "feature", "minor", "fix", "content"];
 
 export function validateEntry(entry) {
@@ -36,14 +38,14 @@ export function validateEntry(entry) {
 }
 
 export function list() {
-	const buf = fs.readFileSync(FILE);
+	const buf = fs.readFileSync(file());
 	const parsed = codec.parseFile(buf.toString("utf8"));
 	return { file: REL, contentHash: sha256(buf), entries: codec.listEntries(parsed) };
 }
 
 export function mutate(payload) {
 	const { op } = payload;
-	const buf = fs.readFileSync(FILE);
+	const buf = fs.readFileSync(file());
 	const currentHash = sha256(buf);
 	if (!payload.force && payload.contentHash && payload.contentHash !== currentHash) {
 		throw new ConflictWrite(payload.contentHash, currentHash, { file: REL });
@@ -69,6 +71,6 @@ export function mutate(payload) {
 	const after = codec.applyEntries(parsed, expected);
 	const gate = codec.verify(text, after, expected);
 	if (!gate.ok) throw apiError(422, `${REL} 的 round-trip 检查不通过：${gate.reason}`, gate.detail);
-	fs.writeFileSync(FILE, after, "utf8");
-	return { ok: true, file: REL, op, count: expected.length, contentHash: sha256(fs.readFileSync(FILE)) };
+	fs.writeFileSync(file(), after, "utf8");
+	return { ok: true, file: REL, op, count: expected.length, contentHash: sha256(fs.readFileSync(file())) };
 }

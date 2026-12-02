@@ -12,7 +12,8 @@ import { apiError } from "../http/respond.mjs";
 const BIN_CACHE = new Map();
 
 export function binEntry(pkg) {
-	if (BIN_CACHE.has(pkg)) return BIN_CACHE.get(pkg);
+	const key = `${BLOG_ROOT}\0${pkg}`;
+	if (BIN_CACHE.has(key)) return BIN_CACHE.get(key);
 	const pkgDir = path.join(BLOG_ROOT, "node_modules", pkg);
 	const pkgJson = JSON.parse(fs.readFileSync(path.join(pkgDir, "package.json"), "utf8"));
 	const target =
@@ -20,7 +21,7 @@ export function binEntry(pkg) {
 			? pkgJson.bin
 			: (pkgJson.bin[pkg] ?? pkgJson.bin[pkg.replace(/^@.*\//, "")] ?? Object.values(pkgJson.bin)[0]);
 	const entry = fs.realpathSync(path.resolve(pkgDir, target.replace(/^\.\//, "")));
-	BIN_CACHE.set(pkg, entry);
+	BIN_CACHE.set(key, entry);
 	return entry;
 }
 

@@ -5,17 +5,18 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
 
-import { BLOG_ROOT, DIST_DIR, PUBLIC_DIR, SITE_ORIGIN } from "../config.mjs";
+import { BLOG_ROOT, DIST_DIR, PUBLIC_DIR, SITE_ORIGIN, PAGES_PROJECT } from "../config.mjs";
 import { binEntry, childEnv, gitHead, gitPorcelain, runOnce } from "../shared/proc.mjs";
 import { portBusy, fetchText } from "../shared/net.mjs";
 import { inside } from "../shared/paths.mjs";
-import { UPLOAD_STEP, INDEXNOW_STEP, DEV_STEP, stepArgs } from "./steps.mjs";
+import { apiError } from "../http/respond.mjs";
+import { INDEXNOW_STEP, DEV_STEP, stepArgs, uploadStep } from "./steps.mjs";
 import { writeMark, readMark, fastPathReason } from "./build-mark.mjs";
 import { runStep, runBuildSteps, streamLine, makeStreamer } from "./runner.mjs";
 import { appendHistory } from "./history.mjs";
 
-/** 实测 2026-11-03：本次部署的独立 URL 是 `https://00ee343d.darknight-alp.pages.dev`——
- *  前缀是 8 位 hex + 一个点，不是 hex-短横线。生产别名 `darknight-alp.pages.dev` 没有 hex 前缀。 */
+/** 实测 2026-11-03：本次部署的独立 URL 是 `https://<8位hex>.<项目名>.pages.dev`——
+ *  前缀是 8 位 hex + 一个点，不是 hex-短横线。生产别名 `<项目名>.pages.dev` 没有 hex 前缀。 */
 function deployUrl(text) {
 	const hits = [...String(text).matchAll(/https:\/\/[a-z0-9.-]+\.pages\.dev/gi)].map((m) => m[0]);
 	if (!hits.length) return null;
@@ -95,16 +96,20 @@ async function verifyOnline(url, emit) {
 		"校验",
 		"note",
 		probe.ok
-			? `${url}/robots.txt → HTTP ${probe.status}（本次部署的 URL 已经生效；域名 darknight.website 那层可能还要几秒）`
+			? `${url}/robots.txt → HTTP ${probe.status}（本次部署的 URL 已经生效${SITE_ORIGIN ? `；域名 ${SITE_ORIGIN} 那层可能还要几秒` : ""}）`
 			: `取 ${url}/robots.txt 失败：${probe.error || `HTTP ${probe.status}`}`,
 	);
-	const domain = await fetchText(`${SITE_ORIGIN}/`);
-	streamLine(
-		emit,
-		"校验",
-		"note",
-		`域名 darknight.website → HTTP ${domain.status}${domain.ok ? "（公网可达）" : `：${domain.error || ""}`}`,
-	);
+	const domain = SITE_ORIGIN ? await fetchText(`${SITE_ORIGIN}/`) : null;
+	if (domain) {
+		streamLine(
+			emit,
+			"校验",
+			"note",
+			`域名 ${SITE_ORIGIN} → HTTP ${domain.status}${domain.ok ? "（公网可达）" : `：${domain.error || ""}`}`,
+		);
+	} else {
+		streamLine(emit, "校验", "note", "没配置站点域名，跳过域名可达性校验（本次部署 URL 已生效）");
+	}
 }
 
 export async function deploy({ mode = "full", force = false, dryRun = false, files = [] }, emit) {
@@ -112,6 +117,7 @@ export async function deploy({ mode = "full", force = false, dryRun = false, fil
 	const dirty = await gitPorcelain();
 
 	if (dryRun) return verdict({ mode, head, dirty }, emit);
+	if (!PAGES_PROJECT) throw apiError(400, "还没配置 Cloudflare Pages 项目名：先到设置页填上再部署");
 	if (!force && dirty.length) {
 		return emit({ type: "gate", step: "脏树门禁", code: null, text: `工作区有 ${dirty.length} 处未提交改动`, dirty });
 	}
@@ -145,9 +151,9 @@ export async function deploy({ mode = "full", force = false, dryRun = false, fil
 		await writeMark(head, "full");
 	}
 
-	const up = await runStep(UPLOAD_STEP, emit);
+	const up = await runStep(uploadStep(), emit);
 	if (up.code !== 0) {
-		return emit({ type: "failed", step: UPLOAD_STEP.label, code: up.code, text: "上传失败" });
+		return emit({ type: "failed", step: uploadStep().label, code: up.code, text: "上传失败" });
 	}
 	const url = deployUrl(up.stdout + up.stderr);
 	emit({

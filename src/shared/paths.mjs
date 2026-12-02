@@ -10,11 +10,13 @@ import { apiError } from "../http/respond.mjs";
 // 必须连 posts / quarantine 一起从 real 根推：重构前 server.mjs 顶层 realpath 的是 BLOG_ROOT，
 // 下游目录是从规范后的根拼出来的。只规范根、拿未规范的 POSTS_DIR 去比，符号链接下正常文章会吃 403。
 let REAL = null;
+let REAL_KEY = null;
 function roots() {
-	if (!REAL) {
+	if (!REAL || REAL_KEY !== BLOG_ROOT) {
 		const root = fs.realpathSync(BLOG_ROOT);
 		const posts = path.join(root, "src", "content", "posts");
 		REAL = { root, posts, quarantine: path.join(posts, "_quarantine"), spec: path.join(root, "src", "content", "spec") };
+		REAL_KEY = BLOG_ROOT;
 	}
 	return REAL;
 }

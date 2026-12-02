@@ -53,7 +53,7 @@ server.mjs  ← Node 内置 http，零依赖
 
 两个补充说明，免得实现时各凭想象：
 
-- **博客根目录怎么找**：默认写死 `D:\服务器测试\blog`，用环境变量 `BLOG_ROOT` 覆盖。**不引入配置文件**——多一个 json 就多一个"改了没生效 / 放错地方"的排查项，而这条路径几年不会变一次。
+- **博客根目录怎么找**：没有默认值。首次启动在 `/setup` 设置页选目录，存到工具根目录 `blog-studio.local.json`（已 gitignore）；`BLOG_ROOT` 环境变量优先级最高。设置保存后通过 `applySettings()` 重算 config 的 live binding，立即生效、不用重启。公开仓库不指向任何人的本机路径。
 - **前端怎么发**：`web/index.html` 由 server 每次请求现读磁盘再返回，所以改前端只要刷新浏览器，不用重启服务。配合 §8 的 `no-store`，不给缓存留机会。
 
 ### 为什么零依赖
@@ -74,6 +74,9 @@ server.mjs  ← Node 内置 http，零依赖
 
 | 方法 与 路径 | 作用 | 关键点 |
 |---|---|---|
+| `GET /api/setup` | 读本机设置状态 | 返回真实生效的博客根 / 站点常量、设置文件路径、`ready`；未配置时不报错，交给设置页显示 |
+| `POST /api/setup` | 保存设置 | 校验目录含 `src/content/posts/`；原子写 `blog-studio.local.json`；成功后 live binding 立即生效 |
+| `POST /api/setup/pick-folder` | 弹 Windows 选目录对话框 | PowerShell `-STA` FolderBrowserDialog；非 Windows 返 501，让用户手填 |
 | `GET /api/posts` | 文章列表 | 返回 `file / title / published / updated / draft / pinned / tags / wordCount / hasImageColor` |
 | `GET /api/post?file=` | 读单篇 | 返回 `data`（解析出的键）**＋ `rawOrder`（原始键顺序）＋ `contentHash`** ＋ `body` |
 | `POST /api/post` | 存单篇 | **文件必须已存在**（新建走 `/new`）。入参带 `contentHash`，服务端先比对再落盘，见 §5.2 |
@@ -89,6 +92,8 @@ server.mjs  ← Node 内置 http，零依赖
 | `POST /api/open?file=` | 逃生口 | `spawn` 调 `code` 打开仓库内文件。**必须先把路径规范化并断言它落在 `BLOG_ROOT` 里面**，否则这就是个任意外部命令执行 / 任意路径打开的口子；参数走数组不走 shell |
 
 SSE 用 `text/event-stream`，每条消息 `{step, stream, text, code}`。不用轮询、不用 websocket（内置 http 上写 SSE 是十行代码，websocket 要自己处理握手）。
+
+**未配置时只放设置页。** 博客目录未选（或指向的目录已不可用）时，`/` 302 到 `/setup`，`/api/setup*` 之外的接口一律 409 并带 `{setup: true}`；前端据此跳设置页。这样公开版本第一次打开不会拿空路径去碰任何文件。
 
 **路径校验只写一次。** 上表凡是带 `file` 参数的接口共用同一个解析函数：拼绝对路径 → `realpath` → 断言仍在 `BLOG_ROOT` 内、且不在 `_quarantine/` 里（除了那个专门做下架的接口）。上游 `post-studio.js:420-430` 已经是正确的思路（先 `path.resolve` 再 `path.relative` 判 `..`，不是裸字符串检查），我们只差一步：多做一次 `realpath`，把符号链接这种绕过 `..` 判断的情况也堵掉。
 
