@@ -23,7 +23,17 @@ export function renderMarkdown(src) {
 		fences.push(`<pre><code data-lang="${escapeHtml(lang.trim())}">${escapeHtml(code.replace(/\n$/, ""))}</code></pre>`);
 		return `\u0001${fences.length - 1}\u0001`;
 	});
-	const lines = escapeHtml(protectedSrc).split("\n");
+	// 公式必须在 escapeHtml 之前摘走：TeX 里的 \ { } < & 不能被 HTML 转义。
+	// 行内代码优先匹配，避免 `$x$` 被当成公式；围栏此时已经是 \u0001N\u0001，不会被扫到。
+	const math = [];
+	const withMath = protectedSrc.replace(/(`[^`\n]*`)|(\$\$[\s\S]*?\$\$)|(\$(?!\s)[^$\n]*?[^\s$]\$)/g, (m, code, display, inline) => {
+		if (code) return code;
+		const raw = display ? display.slice(2, -2) : inline.slice(1, -1);
+		if (!raw.trim()) return m;
+		math.push({ tex: raw.trim(), display: Boolean(display) });
+		return `\u0002${math.length - 1}\u0002`;
+	});
+	const lines = escapeHtml(withMath).split("\n");
 	const out = [];
 	let para = [];
 	let list = null;
@@ -104,5 +114,21 @@ export function renderMarkdown(src) {
 	flushPara();
 	flushList();
 	flushQuote();
-	return out.join("\n");
+	return { html: out.join("\n"), math };
+}
+
+/** 渲染后水合：占位符换成 KaTeX 输出；KaTeX 没加载时退化为可读的 code。 */
+export function hydrateMath(html, math, katex = globalThis.katex) {
+	return String(html).replace(/\u0002(\d+)\u0002/g, (m, n) => {
+		const seg = math?.[Number(n)];
+		if (!seg) return m;
+		if (katex && typeof katex.renderToString === "function") {
+			try {
+				return katex.renderToString(seg.tex, { displayMode: seg.display, throwOnError: false });
+			} catch {
+				// 落到下面的退化显示
+			}
+		}
+		return `<code class="math-fallback">${escapeHtml(seg.tex)}</code>`;
+	});
 }

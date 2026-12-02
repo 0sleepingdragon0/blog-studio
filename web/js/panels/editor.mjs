@@ -3,7 +3,7 @@
 import { S, $ } from "../state.mjs";
 import { getJSON, postJSON } from "../api.mjs";
 import { controlFor, readForm, setFormRerender } from "../form.mjs";
-import { renderMarkdown } from "../markdown.mjs";
+import { renderMarkdown, hydrateMath } from "../markdown.mjs";
 import { toast, wrap } from "../toast.mjs";
 
 let renderPosts = null;
@@ -193,7 +193,8 @@ async function promotePost() {
 }
 
 export function renderPreview() {
-	$("#preview").innerHTML = renderMarkdown($("#body").value) || '<p class="note-small">正文是空的。</p>';
+	const { html, math } = renderMarkdown($("#body").value);
+	$("#preview").innerHTML = hydrateMath(html, math) || '<p class="note-small">正文是空的。</p>';
 }
 
 export function switchTab(which) {
