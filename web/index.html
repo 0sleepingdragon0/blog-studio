@@ -182,6 +182,38 @@
 					</div>
 				</div>
 				<div class="card">
+					<h2>
+						背景壁纸 <span class="note-small">backgroundWallpaper.ts；标量 + 桌面/移动路径数组</span>
+						<span class="spacer"></span>
+						<button id="btn-wallpaper-reload" class="tiny ghost">刷新</button>
+					</h2>
+					<div class="body">
+						<div class="grid" id="wallpaper-fields">加载中…</div>
+						<div class="row" style="margin-top:10px;align-items:flex-start">
+							<div style="flex:1">
+								<div class="cap">桌面壁纸（按顺序轮播）</div>
+								<div id="wp-list-desktop"></div>
+								<div class="row">
+									<input type="file" id="wp-file-desktop" accept="image/*" />
+									<button id="wp-upload-desktop" class="tiny ghost">上传并加入</button>
+								</div>
+							</div>
+							<div style="flex:1">
+								<div class="cap">移动壁纸（按顺序轮播）</div>
+								<div id="wp-list-mobile"></div>
+								<div class="row">
+									<input type="file" id="wp-file-mobile" accept="image/*" />
+									<button id="wp-upload-mobile" class="tiny ghost">上传并加入</button>
+								</div>
+							</div>
+						</div>
+						<div class="row" style="margin-top:8px">
+							<button id="btn-wallpaper-save" class="tiny primary">保存改动</button>
+							<span class="note-small" id="wallpaper-readonly"></span>
+						</div>
+					</div>
+				</div>
+				<div class="card">
 					<h2>仓库状态</h2>
 					<div class="body">
 						<div class="gitline" id="git-line">加载中…</div>
