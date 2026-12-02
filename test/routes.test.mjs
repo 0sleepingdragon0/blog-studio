@@ -14,10 +14,10 @@ test("路由表覆盖那 6 个 GET / 6 个 posts+repo POST（含 promote），�
 	assert.deepEqual(Object.keys(repoGET), ["/api/git/status"]);
 	assert.deepEqual(Object.keys(repoPOST), ["/api/git/commit"]);
 	assert.deepEqual(Object.keys(configGET).sort(), [
-		"/api/config/announcement", "/api/config/pages", "/api/config/profile", "/api/config/site",
+		"/api/config/announcement", "/api/config/pages", "/api/config/profile", "/api/config/site", "/api/config/wallpaper",
 	]);
 	assert.deepEqual(Object.keys(configPOST).sort(), [
-		"/api/config/announcement", "/api/config/pages", "/api/config/profile", "/api/config/site",
+		"/api/config/announcement", "/api/config/pages", "/api/config/profile", "/api/config/site", "/api/config/wallpaper",
 	]);
 });
 

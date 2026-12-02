@@ -156,3 +156,75 @@ test("pages codec：块外被改 / 没动的键被改都拒绝", () => {
 	const inside = after.replace("\t\tfriends: true,", "\t\tfriends: false,");
 	assert.equal(pages.verify(SITE, inside, { gallery: true }).ok, false);
 });
+
+import * as wallpaper from "../src/config-forms/wallpaper-codec.mjs";
+
+const WALLPAPER = [
+	'import type { BackgroundWallpaperConfig } from "@/types/backgroundWallpaper";',
+	"",
+	"const desktopWallpapers = [",
+	'\t"/assets/images/wallpaper/darknight-night.webp",',
+	'\t"/assets/images/wallpaper/darknight-rain.webp",',
+	"];",
+	"",
+	"const mobileWallpapers = [",
+	'\t"/assets/images/wallpaper/darknight-night-mobile.webp",',
+	"];",
+	"",
+	"export const backgroundWallpaper: BackgroundWallpaperConfig = {",
+	'\tmode: "fullscreen",',
+	"\tswitchable: true,",
+	"\tsrc: {",
+	"\t\tdesktop: desktopWallpapers,",
+	"\t\tmobile: mobileWallpapers,",
+	"\t},",
+	"\tcommon: {",
+	"\t\tdimOpacity: 0.25,",
+	"\t\tcarousel: {",
+	"\t\t\tenable: true,",
+	"\t\t\tinterval: 8000,",
+	"\t\t},",
+	"\t},",
+	"};",
+	"",
+].join("\n");
+
+test("壁纸 codec：5 个标量 + 两个路径数组", () => {
+	const p = wallpaper.parse(WALLPAPER);
+	assert.deepEqual(wallpaper.editableWallpaper(p), {
+		scalars: [
+			{ key: "mode", value: "fullscreen", kind: "string" },
+			{ key: "switchable", value: true, kind: "boolean" },
+			{ key: "dimOpacity", value: 0.25, kind: "number" },
+			{ key: "carouselEnable", value: true, kind: "boolean" },
+			{ key: "carouselInterval", value: 8000, kind: "number" },
+		],
+		desktop: ["/assets/images/wallpaper/darknight-night.webp", "/assets/images/wallpaper/darknight-rain.webp"],
+		mobile: ["/assets/images/wallpaper/darknight-night-mobile.webp"],
+	});
+});
+
+test("壁纸 apply：改标量 + 换数组，round-trip 通过", () => {
+	const p = wallpaper.parse(WALLPAPER);
+	const after = wallpaper.apply(p, {
+		scalars: { mode: "banner", dimOpacity: 0.4, carouselInterval: 5000 },
+		desktop: ["/assets/images/wallpaper/darknight-night.webp"],
+	});
+	assert.match(after, /\tmode: "banner",/);
+	assert.match(after, /\t\tdimOpacity: 0.4,/);
+	assert.match(after, /\t\t\tinterval: 5000,/);
+	const gate = wallpaper.verify(WALLPAPER, after, {
+		scalars: { mode: "banner", dimOpacity: 0.4, carouselInterval: 5000 },
+		desktop: ["/assets/images/wallpaper/darknight-night.webp"],
+	});
+	assert.equal(gate.ok, true, gate.reason);
+});
+
+test("壁纸 apply：非壁纸目录的路径拒收；verify 拒绝块外篡改", () => {
+	const p = wallpaper.parse(WALLPAPER);
+	assert.throws(() => wallpaper.apply(p, { desktop: ["/assets/images/posts/a.webp"] }), /wallpaper/);
+	const after = wallpaper.apply(p, { scalars: { switchable: false } });
+	// 篡改点在数组声明行（可编辑区间之外），骨架比对必须抓住
+	const tampered = after.replace("const mobileWallpapers = [", "const  mobileWallpapers = [");
+	assert.equal(wallpaper.verify(WALLPAPER, tampered, { scalars: { switchable: false } }).ok, false);
+});
