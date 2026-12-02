@@ -141,6 +141,15 @@ export async function loadGit() {
 	g.appendChild(el("div", "", `仓库 ${j.head.slice(0, 40)}`));
 	g.appendChild(el("div", "", `分支 ${j.branch} · 脏文件 ${j.dirty.length} · 固定页 ${j.specPages.length} · 配置 ${j.configFiles.length}`));
 	g.appendChild(
+		el(
+			"div",
+			j.upstream ? "" : "note-small",
+			j.upstream
+				? `发布通道 ${j.upstream}：领先 ${j.ahead ?? "?"} · 落后 ${j.behind ?? "?"}（push 到 main 会触发 GitHub Actions 再部署）`
+				: "发布通道：未设置上游（push 不会自动部署）",
+		),
+	);
+	g.appendChild(
 		el("div", "", j.buildMark ? `构建标记 ${j.buildMark.via} · ${j.buildMark.builtAt}` : "构建标记 没有（快路径会被拒，见 §5.4）"),
 	);
 	for (const d of j.dirty.slice(0, 12)) g.appendChild(el("div", "", `  ${d.xy} ${d.path}`));
@@ -155,6 +164,12 @@ function renderEscapeHatch(j) {
 		const b = el("button", "tiny ghost", f.split("/").pop());
 		b.title = f;
 		b.onclick = () => wrap(() => postJSON("/api/open?file=" + encodeURIComponent(f)), "已在编辑器里打开");
+		box.appendChild(b);
+	}
+	for (const q of j.quickFiles ?? []) {
+		const b = el("button", "tiny ghost", q.label);
+		b.title = q.path;
+		b.onclick = () => wrap(() => postJSON("/api/open?file=" + encodeURIComponent(q.path)), "已在编辑器里打开");
 		box.appendChild(b);
 	}
 	const more = el("select");
