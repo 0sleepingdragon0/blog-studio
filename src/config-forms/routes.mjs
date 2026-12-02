@@ -1,11 +1,31 @@
-// config-forms 域路由表：读写 siteConfig.ts 的顶层标量键（ROADMAP E，只做这一个文件的收敛版）。
-import * as service from "./service.mjs";
+// config-forms 域路由表：siteConfig.ts 顶层标量 + announcement/profile/pages 三份配置。
 import { sendJson, readBody } from "../http/respond.mjs";
+import * as site from "./service.mjs";
+import { announcementConfig } from "./announcement-service.mjs";
+import { profileConfig } from "./profile-service.mjs";
+import { pagesConfig } from "./pages-service.mjs";
 
-export const GET = {
-	"/api/config/site": async (req, res) => sendJson(res, 200, service.getSiteConfig()),
+const FORMS = {
+	"/api/config/site": site.getSiteConfig,
+	"/api/config/announcement": () => announcementConfig.get(),
+	"/api/config/profile": () => profileConfig.get(),
+	"/api/config/pages": () => pagesConfig.get(),
 };
 
-export const POST = {
-	"/api/config/site": async (req, res) => sendJson(res, 200, service.saveSiteConfig(await readBody(req))),
+const SAVERS = {
+	"/api/config/site": site.saveSiteConfig,
+	"/api/config/announcement": (payload) => announcementConfig.save(payload),
+	"/api/config/profile": (payload) => profileConfig.save(payload),
+	"/api/config/pages": (payload) => pagesConfig.save(payload),
 };
+
+export const GET = Object.fromEntries(
+	Object.entries(FORMS).map(([route, get]) => [route, (req, res) => sendJson(res, 200, get())]),
+);
+
+export const POST = Object.fromEntries(
+	Object.entries(SAVERS).map(([route, save]) => [
+		route,
+		async (req, res) => sendJson(res, 200, save(await readBody(req))),
+	]),
+);
