@@ -5,6 +5,7 @@ import {
 } from "../src/config-forms/codec-util.mjs";
 import * as announcement from "../src/config-forms/announcement-codec.mjs";
 import * as profile from "../src/config-forms/profile-codec.mjs";
+import * as pages from "../src/config-forms/pages-codec.mjs";
 
 const DECL = "export const demoConfig: DemoConfig = {";
 const SAMPLE = [
@@ -116,4 +117,42 @@ test("公告 codec：verify 拒绝没动的键被篡改", () => {
 	// 改的是没动的 content，且替换点落在 content 字符串内部
 	const tampered = after.replace("先写了三篇", "先写了四篇");
 	assert.equal(announcement.verify(ANNOUNCEMENT, tampered, { title: "新" }).ok, false);
+});
+
+const SITE = [
+	'import type { SiteConfig } from "../types/siteConfig";',
+	"",
+	"export const siteConfig: SiteConfig = {",
+	'\ttitle: "darknight",',
+	"\tpages: {",
+	"\t\t// 友链页面开关",
+	"\t\tfriends: true,",
+	"\t\tsponsor: false,",
+	"\t\tguestbook: true,",
+	"\t\tbangumi: false,",
+	"\t\tgallery: false,",
+	"\t\tanime: false,",
+	"\t},",
+	'\tthemeColor: { hue: 200, fixed: true },',
+	"};",
+	"",
+].join("\n");
+
+test("pages codec：只动 pages 块里的布尔，块外字节不动", () => {
+	const p = pages.parse(SITE);
+	assert.deepEqual(pages.editableFields(p).map((f) => f.key), ["friends", "sponsor", "guestbook", "bangumi", "gallery", "anime"]);
+	const after = pages.apply(p, { gallery: true, anime: true });
+	assert.match(after, /\t\tgallery: true,/);
+	assert.match(after, /\t\tanime: true,/);
+	const gate = pages.verify(SITE, after, { gallery: true, anime: true });
+	assert.equal(gate.ok, true, gate.reason);
+});
+
+test("pages codec：块外被改 / 没动的键被改都拒绝", () => {
+	const p = pages.parse(SITE);
+	const after = pages.apply(p, { gallery: true });
+	const outside = after.replace('title: "darknight"', 'title: "other"');
+	assert.equal(pages.verify(SITE, outside, { gallery: true }).ok, false);
+	const inside = after.replace("\t\tfriends: true,", "\t\tfriends: false,");
+	assert.equal(pages.verify(SITE, inside, { gallery: true }).ok, false);
 });
