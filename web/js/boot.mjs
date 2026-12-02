@@ -9,6 +9,7 @@ import * as quarantine from "./panels/quarantine.mjs";
 import * as friends from "./panels/friends.mjs";
 import * as music from "./panels/music.mjs";
 import * as configForm from "./panels/config.mjs";
+import * as search from "./panels/search.mjs";
 import * as gates from "./gates.mjs";
 
 posts.bind({ openPost: editor.openPost, openSpecPage: (f) => editor.openPost(f, "spec") });
@@ -34,6 +35,7 @@ quarantine.bind({
 friends.bind({ loadGit: deploy.loadGit });
 music.bind({ loadGit: deploy.loadGit });
 configForm.bind({ loadGit: deploy.loadGit });
+search.bind();
 gates.bindGate({ runDeploy: deploy.runDeploy, openCommit: deploy.openCommit });
 gates.bindConflict({
 	reload: () => editor.openPost(S.file),

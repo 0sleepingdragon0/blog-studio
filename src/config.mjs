@@ -23,4 +23,8 @@ export const CF_TOKEN_FILE = path.join(REPO_DIR, ".cf-token");
 export const HOST = "127.0.0.1";
 export const PORT = Number(process.env.BLOG_STUDIO_PORT || 4324);
 export const PAGES_PROJECT = "darknight";
+// 站点对外地址：域名那层挂着 Cloudflare 托管规则，Pages 别名绕过域名直接看构建产物本身
+// ——收录体检必须两个都打（实测 2026-12-02：域名 robots.txt 2762 B、别名 86 B）。
+export const SITE_ORIGIN = "https://darknight.website";
+export const PAGES_ORIGIN = "https://darknight-alp.pages.dev";
 export const EXT_RE = /\.(md|mdx)$/i;

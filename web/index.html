@@ -152,6 +152,21 @@
 				</div>
 				<div class="card">
 					<h2>
+						收录体检 <span class="note-small">只读 · 不写仓库 · 不需要账号</span>
+						<span class="spacer"></span>
+						<button id="btn-search-check" class="tiny">跑一次体检</button>
+					</h2>
+					<div class="body">
+						<div class="gitline" id="search-line" style="max-height:340px;overflow:auto">没跑。点右上角按钮才打线上——它不会在开界面时自动跑。</div>
+						<p class="note-small">
+							三件事：域名那层 robots.txt 被 Cloudflare 托管规则挡住了哪些爬虫（对比 dist 那份）、
+							sitemap 的 URL 数和 dist 对不对得上、IndexNow 所有权文件还在不在。
+							屏蔽本身只能在 Cloudflare 控制台改，工具不动它。
+						</p>
+					</div>
+				</div>
+				<div class="card">
+					<h2>
 						Pages 历史版本
 						<span class="spacer"></span>
 						<button id="btn-list-deploys" class="tiny ghost">刷新列表</button>

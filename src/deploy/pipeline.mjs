@@ -5,9 +5,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
 
-import { BLOG_ROOT, DIST_DIR, PUBLIC_DIR } from "../config.mjs";
+import { BLOG_ROOT, DIST_DIR, PUBLIC_DIR, SITE_ORIGIN } from "../config.mjs";
 import { binEntry, childEnv, gitHead, gitPorcelain, runOnce } from "../shared/proc.mjs";
-import { portBusy } from "../shared/net.mjs";
+import { portBusy, fetchText } from "../shared/net.mjs";
 import { inside } from "../shared/paths.mjs";
 import { UPLOAD_STEP, INDEXNOW_STEP, DEV_STEP, stepArgs } from "./steps.mjs";
 import { writeMark, readMark, fastPathReason } from "./build-mark.mjs";
@@ -86,19 +86,10 @@ async function copyPublicFiles(emit, files) {
 	return done;
 }
 
-async function fetchWithTimeout(url, ms = 15000) {
-	try {
-		const res = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(ms) });
-		return { ok: res.ok, status: res.status };
-	} catch (err) {
-		return { ok: false, status: 0, error: String(err?.message || err) };
-	}
-}
-
 /** 先打本次部署的独立 URL，再打域名——域名那层可能有几秒延迟，两句要分开说。 */
 async function verifyOnline(url, emit) {
 	if (!url) return;
-	const probe = await fetchWithTimeout(`${url}/robots.txt`);
+	const probe = await fetchText(`${url}/robots.txt`);
 	streamLine(
 		emit,
 		"校验",
@@ -107,7 +98,7 @@ async function verifyOnline(url, emit) {
 			? `${url}/robots.txt → HTTP ${probe.status}（本次部署的 URL 已经生效；域名 darknight.website 那层可能还要几秒）`
 			: `取 ${url}/robots.txt 失败：${probe.error || `HTTP ${probe.status}`}`,
 	);
-	const domain = await fetchWithTimeout(`https://darknight.website/`);
+	const domain = await fetchText(`${SITE_ORIGIN}/`);
 	streamLine(
 		emit,
 		"校验",

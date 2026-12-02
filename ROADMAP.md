@@ -2,7 +2,7 @@
 
 本期只做"写作 + 一键部署"（见 `SPEC.md`）。下面每一条都是**想过但故意没做**的，不是没想到。每条写了四件事：做什么、要动什么、本期为什么不做、什么时候值得动手。
 
-按性价比排序，从上往下。A / A2 / B / C / D / E / F 已于 2026-11-04 实现，I 博客音乐管理 2026-11-05 实现（G / H 留待）。
+按性价比排序，从上往下。A / A2 / B / C / D / E / F 已于 2026-11-04 实现，I 博客音乐管理 2026-11-05 实现，G 的免凭据只读体检 2026-12-02 实现（Bing 站长 API 那半条 / H 留待）。
 
 ---
 
@@ -93,15 +93,19 @@
 
 ---
 
-## G. 搜索引擎动作补齐
+## G. 搜索引擎动作补齐　🟡 **免凭据部分已实现（2026-12-02，`src/search/` + 收录体检卡）**
 
 **做什么**：本期已经有 IndexNow 推送。可以再补：提交 sitemap、查 Bing 的收录与关键词数据、检查 `robots.txt` 有没有被 Cloudflare 那层改写。
 
-**要动什么**：Bing Webmaster Tools 有 API 但要单独申请；Cloudflare 那半边可以用现有的 MCP 连接器读。**注意有个已知的坑不属于工具能修的**：线上 `robots.txt` 里 Baiduspider / PetalBot / Bytespider / GoogleOther 都被 `Disallow: /`，那是 Cloudflare AI Crawl Control 注入的托管内容块（共 31 个 UA），仓库里的 `robots.txt.ts` 改不动它，只能在 Cloudflare 控制台点。
+**已做的部分**：`GET /api/search/check` 一张只读体检报告——线上 `robots.txt` 与 `dist/` 那份逐块对比，列出被注入的 `Disallow: /` UA 并直接判定"控制台那批放开没有"；两个地址（`darknight.website` / `darknight-alp.pages.dev`）分别测；sitemap 的 `<loc>` 条数和 `dist/` 对账；IndexNow 所有权文件线上是否仍可取且内容一致；`history/deploy.json` 里上次推送的记录。前端"收录体检"卡一个按钮，不在开界面时自动跑（要出网）。全程只读，不写博客仓库、不需要任何账号。
+
+**要动什么**：Bing Webmaster Tools 有 API 但要单独申请 key（**这条没做**）。~~Cloudflare 那半边可以用现有的 MCP 连接器读~~——2026-12-02 实测这台机器上 Cloudflare 连接器已经不在了，所以改成工具自己打公开 URL。**注意有个已知的坑不属于工具能修的**：线上 `robots.txt` 里 Baiduspider / PetalBot / Bytespider / GoogleOther 都被 `Disallow: /`，那是 Cloudflare AI Crawl Control 注入的托管内容块，仓库里的 `robots.txt.ts` 改不动它，只能在 Cloudflare 控制台点。
+
+**实测订正（2026-12-02）**：那块是 **31 个规则块、涉及 32 个 UA**（`AwarioSmartBot` / `AwarioRssBot` 两行共用一条 `Disallow: /`），此前记的"共 31 个 UA"是把块数当 UA 数。另外 `*.pages.dev` 别名上完全没有注入（86 字节，和 `dist/` 一字不差）——屏蔽只挂在域名那层的 zone 设置上。
 
 **本期为什么不做**：百度那件事的堵点在控制台，不在工具。
 
-**什么时候值得动手**：等你在 Cloudflare 控制台把那几个爬虫放开之后，让工具跑一次线上 `robots.txt` 复核——这才是工具该干的活。
+**什么时候值得动手**：等你在 Cloudflare 控制台把那几个爬虫放开之后，让工具跑一次线上 `robots.txt` 复核——这才是工具该干的活。**这条现在就能用**：体检卡的 `injected` 从 32 变成 0 就是放开了。剩下的只有 Bing/Google 收录数，等你申请到站长平台 key。
 
 ---
 
