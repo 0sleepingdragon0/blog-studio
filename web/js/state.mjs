@@ -6,6 +6,8 @@ export const S = {
 	images: [],
 	friends: [],
 	music: null,
+	tools: null,
+	changelog: [],
 	git: null,
 	file: null,
 	data: {},

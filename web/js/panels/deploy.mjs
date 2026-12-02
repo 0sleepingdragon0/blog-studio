@@ -4,6 +4,7 @@ import { S, $, el, getPendingDeploy, setPendingDeploy } from "../state.mjs";
 import { getJSON, postJSON, streamPost } from "../api.mjs";
 import { toast, wrap } from "../toast.mjs";
 import { logLine } from "../log.mjs";
+import { expandLog } from "../collapse.mjs";
 
 let loadPosts = null;
 let loadQuarantine = null;
@@ -59,6 +60,7 @@ export function bind(deps) {
 	$("#btn-list-deploys").onclick = () => loadDeployments();
 
 	$("#btn-dev").onclick = async () => {
+		expandLog();
 		setRunning(true, "astro dev");
 		window.open("http://127.0.0.1:4321", "_blank", "noopener");
 		toast("astro dev 在后台跑，界面开在 4321；关掉这个页面它就退");
@@ -154,34 +156,6 @@ export async function loadGit() {
 	);
 	for (const d of j.dirty.slice(0, 12)) g.appendChild(el("div", "", `  ${d.xy} ${d.path}`));
 	if (j.dirty.length > 12) g.appendChild(el("div", "", `  … 还有 ${j.dirty.length - 12} 个`));
-	renderEscapeHatch(j);
-}
-
-function renderEscapeHatch(j) {
-	const box = $("#escape-hatch");
-	box.textContent = "";
-	for (const f of j.specPages) {
-		const b = el("button", "tiny ghost", f.split("/").pop());
-		b.title = f;
-		b.onclick = () => wrap(() => postJSON("/api/open?file=" + encodeURIComponent(f)), "已在编辑器里打开");
-		box.appendChild(b);
-	}
-	for (const q of j.quickFiles ?? []) {
-		const b = el("button", "tiny ghost", q.label);
-		b.title = q.path;
-		b.onclick = () => wrap(() => postJSON("/api/open?file=" + encodeURIComponent(q.path)), "已在编辑器里打开");
-		box.appendChild(b);
-	}
-	const more = el("select");
-	more.style.maxWidth = "150px";
-	for (const f of j.configFiles) {
-		const o = el("option", "", f.replace("src/config/", ""));
-		o.value = f;
-		more.appendChild(o);
-	}
-	const openBtn = el("button", "tiny", "打开配置");
-	openBtn.onclick = () => wrap(() => postJSON("/api/open?file=" + encodeURIComponent(more.value)), "已在编辑器里打开");
-	box.append(more, openBtn);
 }
 
 function setRunning(on, label) {
@@ -192,6 +166,7 @@ function setRunning(on, label) {
 
 export async function runDeploy(pathname, body) {
 	setRunning(true, pathname);
+	expandLog();
 	let gate = null;
 	try {
 		await streamPost(pathname, body, (ev) => {

@@ -23,11 +23,6 @@ async function upstreamState() {
 	return { upstream: name, ahead: counts?.ahead ?? null, behind: counts?.behind ?? null };
 }
 
-const QUICK_FILES = [
-	["src/pages/tools.astro", "工具页"],
-	["src/data/blog-changelog.ts", "更新日志数据"],
-];
-
 export async function status() {
 	const [head, branch, dirty] = await Promise.all([gitHead(), gitBranch(), gitPorcelain()]);
 	let mark = null;
@@ -43,7 +38,6 @@ export async function status() {
 		dist: fs.existsSync(DIST_DIR),
 		buildMark: mark,
 		...(await upstreamState()),
-		quickFiles: QUICK_FILES.filter(([f]) => fs.existsSync(path.join(BLOG_ROOT, f))).map(([p, label]) => ({ path: p, label })),
 		specPages: fs.existsSync(path.join(BLOG_ROOT, "src", "content", "spec"))
 			? fs
 					.readdirSync(path.join(BLOG_ROOT, "src", "content", "spec"))

@@ -11,10 +11,22 @@ import * as music from "./panels/music.mjs";
 import * as configForm from "./panels/config.mjs";
 import * as configMore from "./panels/config-more.mjs";
 import * as wallpaper from "./panels/wallpaper.mjs";
+import * as tools from "./panels/tools.mjs";
+import * as changelog from "./panels/changelog.mjs";
+import * as configFile from "./panels/config-file.mjs";
 import * as search from "./panels/search.mjs";
 import * as gates from "./gates.mjs";
+import { initCollapse, expandEditor } from "./collapse.mjs";
 
-posts.bind({ openPost: editor.openPost, openSpecPage: (f) => editor.openPost(f, "spec") });
+initCollapse();
+
+/** 列表里点开文章 / 固定页 / 隔离区恢复时，把编辑器卡展开。boot 的初始 openPost 不走这里。 */
+const openPostFromUi = (f, mode) => {
+	expandEditor();
+	return editor.openPost(f, mode);
+};
+
+posts.bind({ openPost: openPostFromUi, openSpecPage: (f) => openPostFromUi(f, "spec") });
 editor.bind({
 	renderPosts: posts.renderPosts,
 	loadPosts: posts.loadPosts,
@@ -32,13 +44,16 @@ quarantine.bind({
 	onEdit: editor.onEdit,
 	loadPosts: posts.loadPosts,
 	loadGit: deploy.loadGit,
-	openPost: editor.openPost,
+	openPost: openPostFromUi,
 });
 friends.bind({ loadGit: deploy.loadGit });
 music.bind({ loadGit: deploy.loadGit });
 configForm.bind({ loadGit: deploy.loadGit });
 configMore.bind({ loadGit: deploy.loadGit });
 wallpaper.bind({ loadGit: deploy.loadGit });
+tools.bind({ loadGit: deploy.loadGit });
+changelog.bind({ loadGit: deploy.loadGit });
+configFile.bind({ loadGit: deploy.loadGit });
 search.bind();
 gates.bindGate({ runDeploy: deploy.runDeploy, openCommit: deploy.openCommit });
 gates.bindConflict({
@@ -53,6 +68,9 @@ $("#btn-reload").onclick = async () => {
 	await quarantine.loadQuarantine();
 	await deploy.loadStats();
 	await deploy.loadDeployments();
+	await tools.loadTools();
+	await changelog.loadChangelog();
+	await configFile.loadFiles();
 	toast("状态已刷新");
 };
 
@@ -72,6 +90,9 @@ async function boot() {
 	await configForm.loadSiteConfig();
 	await configMore.loadAll();
 	await wallpaper.loadWallpaper();
+	await tools.loadTools();
+	await changelog.loadChangelog();
+	await configFile.loadFiles();
 	const first = [...S.posts].sort((a, b) => String(b.published).localeCompare(String(a.published)))[0];
 	if (first) await editor.openPost(first.file);
 }

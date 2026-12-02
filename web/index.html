@@ -80,15 +80,35 @@
 					</div>
 				</div>
 				<div class="card">
-					<h2>隔离区 <span class="note-small">下架的文件都在这儿</span></h2>
-					<ul class="posts" id="quarantine"></ul>
+					<h2>
+						工具页 <span class="note-small" id="tools-meta">tools.astro · 本人 / 非本人两个数组</span>
+						<span class="spacer"></span>
+						<button id="btn-tools-reload" class="tiny ghost">刷新</button>
+						<button id="btn-tool-add" class="tiny primary">添加</button>
+					</h2>
+					<div class="body">
+						<div class="gitline" id="tools-line" style="max-height:320px;overflow:auto">加载中…</div>
+						<p class="note-small" style="margin-top:6px">
+							增删改只动两个工具数组；toolSections 与页面其余部分字节不动。加进「本人项目」时 isMine 自动置 true；
+							点条目名在新标签页打开工具网址。
+						</p>
+					</div>
 				</div>
 				<div class="card">
-					<h2>不进界面的</h2>
+					<h2>
+						更新日志 <span class="note-small" id="changelog-meta">blog-changelog.ts</span>
+						<span class="spacer"></span>
+						<button id="btn-changelog-reload" class="tiny ghost">刷新</button>
+						<button id="btn-changelog-add" class="tiny primary">添加</button>
+					</h2>
 					<div class="body">
-						<p class="note-small">配置文件没有表单化，用编辑器直接改：</p>
-						<div class="row" id="escape-hatch" style="margin-top: 8px"></div>
+						<div class="gitline" id="changelog-line" style="max-height:320px;overflow:auto">加载中…</div>
+						<p class="note-small" style="margin-top:6px">新条目置顶（数组第一位就是最新）。只动这个数组，文件其余部分字节不动。</p>
 					</div>
+				</div>
+				<div class="card">
+					<h2>隔离区 <span class="note-small">下架的文件都在这儿</span></h2>
+					<ul class="posts" id="quarantine"></ul>
 				</div>
 			</div>
 
@@ -215,6 +235,25 @@
 					</div>
 				</div>
 				<div class="card">
+					<h2>
+						配置文件 <span class="note-small">src/config/*.ts · 顶层标量手术台</span>
+						<span class="spacer"></span>
+						<button id="btn-config-file-open" class="tiny ghost">在编辑器里打开</button>
+					</h2>
+					<div class="body">
+						<div class="row" style="margin-bottom:8px">
+							<select id="config-file-select" style="max-width:280px"></select>
+							<button id="btn-config-file-load" class="tiny">读取</button>
+						</div>
+						<div class="grid" id="config-file-fields">选一个文件后点「读取」</div>
+						<div class="row" style="margin-top:8px">
+							<button id="btn-config-file-save" class="tiny primary">保存改动</button>
+							<span class="note-small" id="config-file-readonly"></span>
+						</div>
+						<p class="note-small" id="config-file-reason" style="margin-top:6px"></p>
+					</div>
+				</div>
+				<div class="card">
 					<h2>仓库状态</h2>
 					<div class="body">
 						<div class="gitline" id="git-line">加载中…</div>
@@ -329,6 +368,67 @@
 			<div class="dfoot">
 				<button id="music-item-cancel" class="ghost">取消</button>
 				<button id="music-item-save" class="primary">保存进 musicConfig.ts</button>
+			</div>
+		</dialog>
+
+		<dialog id="dlg-tool">
+			<h3 id="dlg-tool-title">添加工具</h3>
+			<div class="dbody">
+				<label class="field"><span class="cap"><span>归属数组</span><code>myTools / thirdPartyTools</code></span>
+					<select id="tool-array"></select>
+				</label>
+				<div class="grid">
+					<label class="field"><span class="cap"><span>名称</span><code>name</code></span><input id="tool-name" /></label>
+					<label class="field"><span class="cap"><span>图标（iconify 名）</span><code>icon</code></span><input id="tool-icon" placeholder="mdi:tools" /></label>
+				</div>
+				<label class="field"><span class="cap"><span>一句话描述</span><code>description</code></span><input id="tool-description" /></label>
+				<label class="field"><span class="cap"><span>网址</span><code>url</code></span><input id="tool-url" placeholder="https://…" /></label>
+				<div class="grid">
+					<label class="field"><span class="cap"><span>平台（逗号分隔）</span><code>platforms</code></span><input id="tool-platforms" placeholder="Web, Windows, Android" /></label>
+					<label class="field"><span class="cap"><span>强调色</span><code>accent</code></span><input id="tool-accent" placeholder="#3b82f6" /></label>
+				</div>
+				<label class="field"><span class="cap"><span>配图（可选，public 树路径）</span><code>image</code></span><input id="tool-image" placeholder="/assets/images/…" /></label>
+				<div class="row">
+					<label class="checkrow"><input type="checkbox" id="tool-isfree" checked /> 免费（isFree）</label>
+					<label class="checkrow"><input type="checkbox" id="tool-isrecommended" /> 推荐（isRecommended）</label>
+				</div>
+			</div>
+			<div class="dfoot">
+				<button id="tool-cancel" class="ghost">取消</button>
+				<button id="tool-save" class="primary">保存进 tools.astro</button>
+			</div>
+		</dialog>
+
+		<dialog id="dlg-changelog">
+			<h3 id="dlg-changelog-title">添加更新日志条目</h3>
+			<div class="dbody">
+				<div class="grid">
+					<label class="field"><span class="cap"><span>日期</span><code>date</code></span><input id="cl-date" type="date" /></label>
+					<label class="field"><span class="cap"><span>版本</span><code>version</code></span><input id="cl-version" placeholder="v1.8.0" /></label>
+				</div>
+				<div class="grid">
+					<label class="field"><span class="cap"><span>展示日期</span><code>displayDate</code></span><input id="cl-displaydate" placeholder="2026年12月2日" /></label>
+					<label class="field"><span class="cap"><span>类型</span><code>kind</code></span><input id="cl-kind" placeholder="功能迭代" /></label>
+				</div>
+				<div class="grid">
+					<label class="field"><span class="cap"><span>色调</span><code>tone</code></span>
+						<select id="cl-tone">
+							<option value="feature">feature（功能迭代）</option>
+							<option value="major">major（重大版本）</option>
+							<option value="minor">minor（小更新）</option>
+							<option value="fix">fix（修复）</option>
+							<option value="content">content（内容）</option>
+						</select>
+					</label>
+					<label class="field"><span class="cap"><span>标签（逗号分隔，可空）</span><code>tags</code></span><input id="cl-tags" /></label>
+				</div>
+				<label class="field"><span class="cap"><span>标题</span><code>title</code></span><input id="cl-title" /></label>
+				<label class="field"><span class="cap"><span>摘要</span><code>summary</code></span><input id="cl-summary" /></label>
+				<label class="field"><span class="cap"><span>细节（一行一条）</span><code>details</code></span><textarea id="cl-details" rows="6" style="font-family:var(--mono);font-size:12px"></textarea></label>
+			</div>
+			<div class="dfoot">
+				<button id="changelog-cancel" class="ghost">取消</button>
+				<button id="changelog-save" class="primary">保存进 blog-changelog.ts</button>
 			</div>
 		</dialog>
 

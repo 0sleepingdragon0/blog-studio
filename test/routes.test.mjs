@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { GET as postsGET, POST as postsPOST } from "../src/posts/routes.mjs";
 import { GET as repoGET, POST as repoPOST } from "../src/repo/routes.mjs";
 import { GET as configGET, POST as configPOST } from "../src/config-forms/routes.mjs";
+import { GET as toolsGET, POST as toolsPOST } from "../src/tools/routes.mjs";
+import { GET as changelogGET, POST as changelogPOST } from "../src/changelog/routes.mjs";
 import { mapError } from "../src/http/respond.mjs";
 import { ConflictWrite, UnsupportedStructure, RoundTripFailed } from "../src/posts/errors.mjs";
 
@@ -14,11 +16,17 @@ test("路由表覆盖那 6 个 GET / 6 个 posts+repo POST（含 promote），�
 	assert.deepEqual(Object.keys(repoGET), ["/api/git/status"]);
 	assert.deepEqual(Object.keys(repoPOST), ["/api/git/commit"]);
 	assert.deepEqual(Object.keys(configGET).sort(), [
-		"/api/config/announcement", "/api/config/pages", "/api/config/profile", "/api/config/site", "/api/config/wallpaper",
+		"/api/config/announcement", "/api/config/file", "/api/config/files", "/api/config/pages",
+		"/api/config/profile", "/api/config/site", "/api/config/wallpaper",
 	]);
 	assert.deepEqual(Object.keys(configPOST).sort(), [
-		"/api/config/announcement", "/api/config/pages", "/api/config/profile", "/api/config/site", "/api/config/wallpaper",
+		"/api/config/announcement", "/api/config/file", "/api/config/pages",
+		"/api/config/profile", "/api/config/site", "/api/config/wallpaper",
 	]);
+	assert.deepEqual(Object.keys(toolsGET), ["/api/tools"]);
+	assert.deepEqual(Object.keys(toolsPOST), ["/api/tools"]);
+	assert.deepEqual(Object.keys(changelogGET), ["/api/changelog"]);
+	assert.deepEqual(Object.keys(changelogPOST), ["/api/changelog"]);
 });
 
 test("ConflictWrite → 409 且保留 conflict/loadedHash/currentHash/current", () => {

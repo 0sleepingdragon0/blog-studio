@@ -59,3 +59,18 @@ header .meta b { color: var(--ink); font-weight: 600; }
 	gap: 8px;
 }
 .card > .body { padding: 12px 14px; }
+
+/* 可折叠卡片：默认收起只留标题行，点标题行展开（标题里的按钮不触发） */
+.card.collapsed > :not(h2):not(.filebar) { display: none; }
+.card.collapsed > h2 { border-bottom: none; }
+.card.collapsible > h2,
+.card.collapsible > .filebar { cursor: pointer; user-select: none; }
+.card.collapsible > h2::before,
+.card.collapsible > .filebar::before {
+	content: "▸";
+	display: inline-block;
+	color: var(--muted);
+	transition: transform 0.15s ease;
+}
+.card.collapsible:not(.collapsed) > h2::before,
+.card.collapsible:not(.collapsed) > .filebar::before { transform: rotate(90deg); }

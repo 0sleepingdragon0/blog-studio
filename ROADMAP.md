@@ -2,7 +2,7 @@
 
 本期只做"写作 + 一键部署"（见 `SPEC.md`）。下面每一条都是**想过但故意没做**的，不是没想到。每条写了四件事：做什么、要动什么、本期为什么不做、什么时候值得动手。
 
-按性价比排序，从上往下。A / A2 / B / C / D / E / F 已于 2026-11-04 实现，I 博客音乐管理 2026-11-05 实现，J 第二期完善 2026-12-02 实现，G 的免凭据只读体检 2026-12-02 实现（Bing 站长 API 那半条 / H 留待）。
+按性价比排序，从上往下。A / A2 / B / C / D / E / F 已于 2026-11-04 实现，I 博客音乐管理 2026-11-05 实现，J 第二期完善 2026-12-02 实现，G 的免凭据只读体检 2026-12-02 实现（Bing 站长 API 那半条 / H 留待），K「不进界面的」清零 2026-12-02 实现。
 
 ---
 
@@ -137,6 +137,18 @@
 
 ---
 
+## K. 「不进界面的」清零　✅ **已实现（2026-12-02，含界面与回归）**
+
+**做什么**：界面上原有最后一张「不进界面的」卡，收着三样只能去编辑器改的东西：4 个固定页、工具页 / 更新日志两个快捷文件、`src/config` 下拉。这张卡删掉，内容全部进界面——工具页卡（`tools.astro` 两个工具数组的增删改）、更新日志卡（`blog-changelog.ts` 条目增删改，新增置顶）、配置文件卡（`src/config/*.ts` 第一个对象字面量的顶层标量手术台，形状不认识就只读兜底 + 在编辑器里打开）。固定页早已由 A2 卡覆盖。
+
+**要动什么**：新 `src/tools/`、`src/changelog/` 两个域（操作式 API：add / edit / remove，codec 只重建目标数组，round-trip 门禁 + 序列化字节幂等）；`src/config-forms/generic.mjs` 通用手术台（复用 `codec-util`，白名单 `src/config/*.ts`，realpath 断言）；共享字面量解析 `src/shared/literal.mjs`；删掉 `repo/service.mjs` 的 `QUICK_FILES` 与 deploy 面板的 `renderEscapeHatch`。
+
+**边界**：不做拖拽排序；不做文件锁（contentHash 冲突检查照旧）；条目里的未知键在编辑时原样保留（垫在规范键后）；「本人项目」添加时 `isMine` 自动置 true；`navBarConfig.ts` / `index.ts` 这类函数调用 / re-export 形状只读。
+
+**什么时候值得动手**：已经做了——「不进界面的」那张卡本身就是 TODO 清单。
+
+---
+
 ## 每条落在哪个目录
 
 这是 2026-11 目录重构时定下的归属表（约定，不建空文件）。加功能前先对表，别让两个域互相 import。
@@ -153,7 +165,8 @@
 | G 搜索引擎补齐 | 扩 `src/deploy/` 的 indexnow + 新 `src/search/` | |
 | H 上游主题更新 | **不做成 GUI**，做成检查清单脚本 | 明确不占结构 |
 | I 博客音乐管理 | 新 `src/music/`，`musicConfig.ts` 手术刀 codec（复用 D/E 的套路） | 音频进 `public/assets/music/`，注意体积上限 |
-| J 第二期完善 | 扩 `src/config-forms/`（公告/资料/页面开关/壁纸）+ `src/media/` 上传 target + `src/http/vendor.mjs` + `src/repo/` 对账 | KaTeX 只借不装；快捷文件清单在 `repo/service.mjs` 的 `QUICK_FILES` |
+| J 第二期完善 | 扩 `src/config-forms/`（公告/资料/页面开关/壁纸）+ `src/media/` 上传 target + `src/http/vendor.mjs` + `src/repo/` 对账 | KaTeX 只借不装；快捷文件入口后来被 K 的卡片取代 |
+| K 「不进界面的」清零 | 新 `src/tools/`、`src/changelog/`；扩 `src/config-forms/generic.mjs` | 共享解析在 `src/shared/literal.mjs`；操作式 API，不整文件重写 |
 
 ---
 
