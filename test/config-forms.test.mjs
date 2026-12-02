@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import {
 	parseObjectFile, editableFields, readonlyKeys, applyValues, verifyValues,
 } from "../src/config-forms/codec-util.mjs";
+import * as announcement from "../src/config-forms/announcement-codec.mjs";
+import * as profile from "../src/config-forms/profile-codec.mjs";
 
 const DECL = "export const demoConfig: DemoConfig = {";
 const SAMPLE = [
@@ -54,4 +56,64 @@ test("applyValues：类型变了就拒改", () => {
 	const p = parseObjectFile(SAMPLE, DECL);
 	assert.throws(() => applyValues(p, { closable: "false" }), /类型变了/);
 	assert.throws(() => applyValues(p, { links: [] }), /只读/);
+});
+
+const ANNOUNCEMENT = [
+	'import type { AnnouncementConfig } from "../types/announcementConfig";',
+	"",
+	"export const announcementConfig: AnnouncementConfig = {",
+	'\ttitle: "站点开张了",',
+	"\tcontent:",
+	'\t\t"刚把博客搭起来，先写了三篇。评论和统计暂时还没接。",',
+	"\tclosable: true,",
+	"\tlinks: [",
+	"\t\t{",
+	"\t\t\tenable: true,",
+	'\t\t\ttext: "读第一篇",',
+	'\t\t\turl: "/posts/hello-world/",',
+	"\t\t\texternal: false,",
+	"\t\t},",
+	"\t],",
+	"};",
+	"",
+].join("\n");
+
+const PROFILE = [
+	'import type { ProfileConfig } from "../types/profileConfig";',
+	"",
+	"export const profileConfig: ProfileConfig = {",
+	'\tavatar: "/assets/avatar-dafeiyu.webp",',
+	'\tname: "darknight",',
+	'\tbio: "你好，世界",',
+	"\tlinks: [",
+	'\t\t{ name: "GitHub", url: "https://github.com/0sleepingdragon0", icon: "simple-icons:github" },',
+	"\t],",
+	"};",
+	"",
+].join("\n");
+
+test("公告 codec：title/content/closable 可编辑，links 只读，改完 round-trip 通过", () => {
+	const p = announcement.parse(ANNOUNCEMENT);
+	assert.deepEqual(announcement.editableFields(p).map((f) => f.key), ["title", "content", "closable"]);
+	assert.deepEqual(announcement.readonlyKeys(p), ["links"]);
+	const after = announcement.apply(p, { title: "换了个标题", content: "新的公告内容", closable: false });
+	const gate = announcement.verify(ANNOUNCEMENT, after, { title: "换了个标题", content: "新的公告内容", closable: false });
+	assert.equal(gate.ok, true, gate.reason);
+	assert.match(after, /links: \[\n\t\t\{/); // 数组原样
+});
+
+test("资料 codec：avatar/name/bio 可编辑，links 只读", () => {
+	const p = profile.parse(PROFILE);
+	assert.deepEqual(profile.editableFields(p).map((f) => f.key), ["avatar", "name", "bio"]);
+	assert.deepEqual(profile.readonlyKeys(p), ["links"]);
+	const after = profile.apply(p, { bio: "新的签名" });
+	assert.match(after, /\tbio: "新的签名",/);
+});
+
+test("公告 codec：verify 拒绝没动的键被篡改", () => {
+	const p = announcement.parse(ANNOUNCEMENT);
+	const after = announcement.apply(p, { title: "新" });
+	// 改的是没动的 content，且替换点落在 content 字符串内部
+	const tampered = after.replace("先写了三篇", "先写了四篇");
+	assert.equal(announcement.verify(ANNOUNCEMENT, tampered, { title: "新" }).ok, false);
 });
