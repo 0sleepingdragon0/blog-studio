@@ -9,6 +9,7 @@ import * as quarantine from "./panels/quarantine.mjs";
 import * as friends from "./panels/friends.mjs";
 import * as music from "./panels/music.mjs";
 import * as configForm from "./panels/config.mjs";
+import * as configMore from "./panels/config-more.mjs";
 import * as search from "./panels/search.mjs";
 import * as gates from "./gates.mjs";
 
@@ -35,6 +36,7 @@ quarantine.bind({
 friends.bind({ loadGit: deploy.loadGit });
 music.bind({ loadGit: deploy.loadGit });
 configForm.bind({ loadGit: deploy.loadGit });
+configMore.bind({ loadGit: deploy.loadGit });
 search.bind();
 gates.bindGate({ runDeploy: deploy.runDeploy, openCommit: deploy.openCommit });
 gates.bindConflict({
@@ -66,6 +68,7 @@ async function boot() {
 	await friends.loadFriends();
 	await music.loadMusic();
 	await configForm.loadSiteConfig();
+	await configMore.loadAll();
 	const first = [...S.posts].sort((a, b) => String(b.published).localeCompare(String(a.published)))[0];
 	if (first) await editor.openPost(first.file);
 }

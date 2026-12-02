@@ -139,6 +139,49 @@
 					</div>
 				</div>
 				<div class="card">
+					<h2>
+						公告 <span class="note-small">announcementConfig.ts；links 数组只读</span>
+						<span class="spacer"></span>
+						<button id="btn-announcement-reload" class="tiny ghost">刷新</button>
+					</h2>
+					<div class="body">
+						<div class="grid" id="announcement-fields">加载中…</div>
+						<div class="row" style="margin-top:8px">
+							<button id="btn-announcement-save" class="tiny primary">保存改动</button>
+							<span class="note-small" id="announcement-readonly"></span>
+						</div>
+					</div>
+				</div>
+				<div class="card">
+					<h2>
+						个人资料 <span class="note-small">profileConfig.ts；links 数组只读</span>
+						<span class="spacer"></span>
+						<button id="btn-profile-reload" class="tiny ghost">刷新</button>
+					</h2>
+					<div class="body">
+						<div class="grid" id="profile-fields">加载中…</div>
+						<div class="row" style="margin-top:8px">
+							<button id="btn-profile-save" class="tiny primary">保存改动</button>
+							<span id="profile-avatar-slot"></span>
+							<span class="note-small" id="profile-readonly"></span>
+						</div>
+					</div>
+				</div>
+				<div class="card">
+					<h2>
+						页面开关 <span class="note-small">siteConfig.ts 的 pages 块</span>
+						<span class="spacer"></span>
+						<button id="btn-pages-reload" class="tiny ghost">刷新</button>
+					</h2>
+					<div class="body">
+						<div class="grid" id="pages-fields">加载中…</div>
+						<div class="row" style="margin-top:8px">
+							<button id="btn-pages-save" class="tiny primary">保存改动</button>
+							<span class="note-small" id="pages-readonly"></span>
+						</div>
+					</div>
+				</div>
+				<div class="card">
 					<h2>仓库状态</h2>
 					<div class="body">
 						<div class="gitline" id="git-line">加载中…</div>
