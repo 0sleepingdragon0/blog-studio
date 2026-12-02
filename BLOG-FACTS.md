@@ -173,3 +173,16 @@ node scripts/indexnow.mjs                ← 实测可用，20 条 URL，返回 
 - 内部标识符用 `darknight` 前缀，不用 `rainzt`。仓库里那 20 条 `rainzt.cn` 链接是主题署名，必须留着。
 - **故意不开**：Waline 评论、Umami 统计。工具别提供勾选它们的入口，也别"顺手"给文章把 `comment` 填成 `true`。
 - 图片路径一律 `/assets/images/...`（public 树），写成 `src/assets/...` 是不对的。
+
+---
+
+## 2026-12-02 实测（第二期）
+
+第二期功能（壁纸 / 头像 / KaTeX / 发布通道）落地时逐条核实过的博客仓库事实：
+
+- **壁纸配置**：`src/config/backgroundWallpaper.ts`。`desktopWallpapers` / `mobileWallpapers` 两个顶层 `const` 数组（当前各 2 条），`backgroundWallpaper.src.desktop/mobile` 引用它们；`mode: "fullscreen"`，`switchable: true`，`playerEnable: false`，`common.dimOpacity: 0.25`，`common.carousel.interval: 8000`。壁纸图在 `public/assets/images/wallpaper/`。
+- **公告配置**：`src/config/announcementConfig.ts`。`content` 被 prettier 折成**跨行双引号串**（键后换行、下一行起字符串），不是单行标量——按"行级替换单行标量"的写法会吃坏，codec 按字符串 token 处理。`title: "站点开张了"`，`closable: true`。
+- **资料配置**：`src/config/profileConfig.ts`。`avatar: "/assets/avatar-dafeiyu.webp"`（public 树真实存在的 webp）；`links` 是对象数组（GitHub 等，icon 用 Iconify 名）。
+- **页面开关**：`src/config/siteConfig.ts` 的 `pages` 段共 6 个布尔——`friends: true`、`sponsor: false`、`guestbook: true`、`bangumi: false`、`gallery: false`、`anime: false`（注释写明 false 会 404 并隐藏导航项）。
+- **KaTeX**：`blog/node_modules/katex/dist` 下现成（**0.17.0**，`katex.min.js` / `katex.min.css` / `fonts/` 都在）。工具走 `/vendor/katex/*` 只读静态路由借用，本仓库仍零依赖。**坑**：pnpm 布局下 `node_modules/katex` 是符号链接，`realpath` 结果落在 `node_modules/.pnpm/katex@0.17.0/node_modules/katex/dist`——包含性检查必须对 dist 根与目标文件**都先 realpath 再比**，只 realpath 文件会误拒。
+- **发布通道**：`origin` = `git@github.com:0sleepingdragon0/darknightBlog.git`，`main` 的上游是 `origin/main`；`.github/workflows/` 有 `deploy-pages.yml`（另见 `build.yml` / `biome.yml`）——push 到 main 会触发 GitHub Actions 构建部署。工具只读 `rev-parse @{u}` + `rev-list --left-right --count` 显示领先/落后，**不 fetch**。

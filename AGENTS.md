@@ -73,7 +73,7 @@ D:\服务器测试\
 
 ## 内容红线
 
-写进仓库的文字必须是用户自己的；风格可参考 `rainzt.cn`，内容不许搬。内部标识符用 `darknight` 前缀，但**仓库里 20 条 `rainzt.cn` 链接是主题署名，必须留着**。图片路径一律 `/assets/images/...`（public 树）。**Waline 评论和 Umami 统计是故意不开的**——不要提供勾选入口，也别"顺手"把 `comment` 填成 `true`。
+写进仓库的文字必须是用户自己的；风格可参考 `rainzt.cn`，内容不许搬。内部标识符用 `darknight` 前缀，但**仓库里 20 条 `rainzt.cn` 链接是主题署名，必须留着**。图片路径一律 `/assets/images/...`（public 树）。**Waline 和 Umami 是故意不开的**——不要提供它们的勾选入口。评论用 **Giscus**（`commentConfig.ts` 的 `type: "giscus"`，仓库 `0sleepingdragon0/darknightBlog`），8 篇旧文 `comment` 全是 `true`；工具「新建」表单的默认值仍是 `newDef: false`（`src/posts/schema.mjs`），博客端 schema 缺省 `comment: true`——改不改是用户决策，不许 agent 擅自改。
 
 ## 完成定义
 
